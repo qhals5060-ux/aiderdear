@@ -11,7 +11,7 @@ const dateLabel = (iso) => {
   return Number.isFinite(ms) ? new Date(ms + 9 * 3600000).toISOString().slice(0, 10).replaceAll('-', '.') : '—';
 };
 
-export function makeVault({ store, esc, icon, header, btn, toast, confirmDelete, render }) {
+export function makeVault({ store, esc, icon, personalHeader, btn, toast, confirmDelete, render }) {
   let session = 0, files = null, query = '', error = '', busy = '';
   const mounted = () => document.querySelector(`[data-vault-session="${session}"]`);
   const redraw = () => { if (mounted()) render(); };
@@ -70,12 +70,12 @@ export function makeVault({ store, esc, icon, header, btn, toast, confirmDelete,
     const count = files ? `<span class="count">${files.length}개</span>` : '';
     const upload = action('upload', icon('plus') + '파일 올리기', 'primary', files ? '' : 'disabled');
     const bytes = used();
-    return header('파일 보관함', upload, count) +
+    return personalHeader('folder', upload) +
       `<section class="panel vault" data-vault-session="${session}" aria-label="강사 개인 파일">
         <input type="file" id="vault-input" accept="${esc(VAULT_ACCEPT)}" multiple hidden>
         <div class="vault-tools">
           <div class="vault-usage">
-            <strong>나만 보기</strong>
+            <strong>나만 보기</strong>${count}
             ${files ? `<progress aria-label="사용 용량" value="${bytes}" max="${MAX_VAULT_BYTES}"></progress>
               <span>${bytes ? sizeLabel(bytes) : '0 MB'} / ${MAX_VAULT_BYTES / mb} MB</span>` : ''}
           </div>

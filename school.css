@@ -9,19 +9,6 @@
 .family-login .family-button-google {min-height:45px}
 nav a[hidden] {display:none!important}
 .topbar nav {grid-template-columns:repeat(5,minmax(0,1fr))}
-.topbar nav:has([data-route="vault"]:not([hidden])) {grid-template-columns:repeat(6,minmax(0,1fr))}
-.topbar nav .vault-long {display:block}
-.topbar nav .vault-short {display:none}
-@media (min-width:881px) {
-  .topbar nav:has([data-route="vault"]:not([hidden])) {flex-basis:560px;min-width:395px}
-}
-@media (max-width:990px) {
-  .topbar nav .vault-long {display:none}
-  .topbar nav .vault-short {display:block}
-}
-@media (max-width:360px) {
-  .topbar nav:has([data-route="vault"]:not([hidden])) {grid-template-columns:.85fr .85fr 1.2fr 1.15fr 1fr 1fr}
-}
 @media(min-width:881px) and (max-width:1110px) {
   .topbar {gap:26px}
   .topbar nav {gap:19px}
@@ -45,8 +32,14 @@ nav a[hidden] {display:none!important}
   .family-login-shell {padding-inline:13px}
   .topbar .account #storage-status {display:none}
 }
-.student-roster .table-scroll {max-height:clamp(205px,34dvh,390px);overflow:auto;overscroll-behavior:contain;scroll-padding-top:40px}
+/* Let the full roster scroll with the page. Make room for details only after selection. */
+.student-roster {overflow:clip}
+.student-roster .table-scroll {overflow:visible}
+.student-roster:has(.selected-row) .table-scroll {max-height:clamp(205px,34dvh,390px);overflow:auto;overscroll-behavior:contain;scroll-padding-top:40px}
 .student-roster .student-table th {position:sticky;top:0;z-index:1;background:#f8fafd}
+@media (display-mode:standalone) and (min-width:671px) and (max-width:880px) {
+  .student-roster:not(:has(.selected-row)) .student-table th {top:calc(54px + env(safe-area-inset-top))}
+}
 .student-roster .student-table .selected-row>td {background:#edf4fd}
 .student-roster .student-table .selected-row>td:first-child {box-shadow:inset 3px 0 var(--blue)}
 .student-roster .student-table td {padding-block:9px}
@@ -78,7 +71,7 @@ nav a[hidden] {display:none!important}
   .student-table .recent-lesson {max-width:145px}
 }
 @media (max-width:670px) {
-  .panel.student-roster:has(> .table-scroll > .student-table) > .table-scroll {max-height:min(37dvh,320px);overflow:auto}
+  .panel.student-roster:has(.selected-row) > .table-scroll {max-height:min(37dvh,320px);overflow:auto}
   .student-roster .student-table tr.selected-row {background:#f5f9ff;box-shadow:inset 3px 0 var(--blue)}
   .student-roster .student-table .selected-row>td:first-child {box-shadow:none}
   .student-roster .student-table .selected-row>td:nth-child(-n+2) {background:transparent}
@@ -252,7 +245,6 @@ nav a.active:after {background:#295a95}
   .roster .record-filters {gap:8px;align-items:center}
   .roster .record-filters .btn {min-height:36px}
   .roster .record-filters .inline-field {white-space:nowrap}
-  .student-roster .table-scroll {scrollbar-gutter:stable}
   .student-roster .student-table {table-layout:fixed;width:100%}
   .student-roster .student-table :is(td,th) {white-space:normal;overflow-wrap:anywhere;padding-inline:clamp(10px,1.24vw,18px)}
   .student-table th:nth-child(1){width:17%}

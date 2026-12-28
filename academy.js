@@ -50,6 +50,9 @@ const icon = (name) =>
         '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-12 4h.01m5 0h.01"/>',
       book: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/>',
       folder: '<path d="M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 3h18"/>',
+      person: '<circle cx="12" cy="7.5" r="4"/><path d="M4.5 21v-1.5a7.5 5.5 0 0 1 15 0V21"/>',
+      todo: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12 2.8 2.8L16.5 9"/>',
+      memo: '<path d="M4 6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v9l-6 6H7a3 3 0 0 1-3-3zM14 21v-4a2 2 0 0 1 2-2h4M8 8h8M8 12h5"/>',
       users:
         '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
       notice: '<path d="m3 10 16-6v16L3 14v-4Zm4 6 2 6h4l-3-7M19 9l3-1m-3 8 3 1"/>',
@@ -70,6 +73,7 @@ let snapshot = {
   user: null,
 };
 let route = 'schedule',
+  personalTab = 'todo',
   chosenCourse = '',
   chosenStudent = '',
   studentTab = 'learning',
@@ -164,6 +168,7 @@ const pages = {
   students: '학생 관리',
   notices: '공지사항',
   library: '도서관',
+  personal: '내 공간',
   vault: '파일 보관함',
   work: '업무',
   settings: '설정',
@@ -285,8 +290,15 @@ let shelf = null, stopShelf, shelfKey = '', shelfError = '';
 const schoolUI = { get:data, mode:()=>snapshot.mode, esc, icon, header, empty, openDialog,
   confirmDelete, toast, dateKey, prettyDate, render };
 const office = makeStaff({ ...schoolUI, save:persist, sendTeacherContact:store.sendTeacherContact });
-const plannerNotes = makePlannerNotes({ ...schoolUI, data, btn, change, remove });
-const vault = makeVault({ ...schoolUI, btn, store });
+function personalHeader(tab, action) {
+  const links = [['todo','할 일','#personal'], ['memo','메모','#personal/memo'], ['folder','파일 보관함','#vault']];
+  return header('내 공간', action) +
+    `<div class="personal-tabs" role="navigation" aria-label="내 공간 메뉴">${links.map(([key,label,href]) =>
+      `<a href="${href}"${key === tab ? ' aria-current="page"' : ''}>${icon(key)}${label}</a>`
+    ).join('')}</div>`;
+}
+const plannerNotes = makePlannerNotes({ ...schoolUI, data, btn, change, remove, personalHeader });
+const vault = makeVault({ ...schoolUI, btn, store, personalHeader });
 for (const type of ['click', 'keydown', 'change']) document.addEventListener(type, handleReportEvent);
 const lessonView = makeLessonView({ ...schoolUI, watch:store.watchLessons, download:store.downloadLessonFile });
 const catalog = makeCatalog({
@@ -456,6 +468,7 @@ function routeFromHash() {
   const previous = route,
     previousKind = postKind;
   route = Object.hasOwn(pages, page) ? page : 'schedule';
+  personalTab = route === 'personal' && id === 'memo' ? 'memo' : 'todo';
   chosenCourse = route === 'courses' ? id || '' : route === 'students' ? cid || '' : '';
   chosenStudent = route === 'students' ? id || '' : '';
   studentTab = tab === 'attachments' ? 'feedback' : ['feedback', 'loans', 'report'].includes(tab) ? tab : 'learning';
@@ -474,15 +487,15 @@ function routeFromHash() {
 }
 window.addEventListener('hashchange', routeFromHash);
 function render() {
-  if ((isStaff() && ['courses','vault'].includes(route)) || (!isStaff() && snapshot.mode !== 'none' && route === 'work')) route = 'schedule';
+  if ((isStaff() && ['courses','personal','vault'].includes(route)) || (!isStaff() && snapshot.mode !== 'none' && route === 'work')) route = 'schedule';
   const staff = isStaff();
-  $('nav [data-route="vault"]').hidden = staff;
+  $('.personal-link').hidden = !['cloud','demo'].includes(snapshot.mode) || staff || mail.isParent();
   $('nav [data-route="courses"]').hidden = staff;
   $('nav [data-route="work"]').hidden = !staff;
 
   document.title = `${pages[route]} · 문해와 사유`;
   document.querySelectorAll('[data-route]').forEach((n) => {
-    const active = n.dataset.route === route;
+    const active = n.dataset.route === (route === 'vault' ? 'personal' : route);
     n.classList.toggle('active', active);
     active ? n.setAttribute('aria-current', 'page') : n.removeAttribute('aria-current');
   });
@@ -528,6 +541,7 @@ function render() {
     library: () => shelfError ? header('도서관') + empty(shelfError) :
       shelf ? catalog.page() : header('도서관') + empty('도서 목록을 불러오는 중입니다.'),
     courses: renderCourses,
+    personal: () => plannerNotes.view(personalTab),
     vault: () => vault.page(),
     students: staff ? () => office.page('students') : () =>
       records.students({
@@ -638,7 +652,7 @@ function renderSchedule() {
        const items = scheduledFor(d),
          day = parseDate(d);
        return `<button class="day ${day.getMonth() !== m ? 'outside' : ''} ${today === d ? 'today' : ''}" data-action="date-select" data-id="${d}" aria-pressed="${d === selectedDate}" aria-label="${prettyDate(d)}, 일정 ${items.length}건">
-     <span class="date-num">${day.getDate()}</span>${plannerNotes.mark(d)}<span class="chips">${items
+     <span class="date-num">${day.getDate()}</span><span class="chips">${items
        .slice(0, 2)
        .map((e) => `<span class="chip" style="--ink:${courseColor(e.courseId)}">${esc(e.title)}</span>`)
        .join('')}${items.length > 2 ? `<small>+${items.length - 2}</small>` : ''}</span></button>`;
@@ -650,7 +664,6 @@ function renderSchedule() {
     `<div class="planner">${calendar}<aside class="agenda">
    <section class="panel"><div class="panel-header"><h2>${prettyDate(selectedDate)}</h2>${btn(icon('plus'), 'event-new', 'ghost', `data-id="${selectedDate}" aria-label="선택일 일정 추가"`)}</div>
      ${agenda.length ? agenda.map(agendaRow).join('') : empty('등록된 일정이 없습니다.')}</section>
-    ${plannerNotes.view(selectedDate)}
    <section class="panel"><div class="panel-header"><h2>강좌 시간표</h2><a href="#courses" class="text-link" aria-label="강좌 보기">${icon('arrow')}</a></div><div class="timetable">
    ${data()
      .courses.map(
@@ -665,8 +678,8 @@ function monthlyList(dates, m) {
   const groups = dates
     .filter((d) => parseDate(d).getMonth() === m)
     .map((d) => ({ d, items: scheduledFor(d) }))
-    .filter((group) => group.items.length || plannerNotes.mark(group.d));
-  return `<section class="panel month-list" aria-label="월간 목록">${groups.length ? groups.map(({ d, items }) => `<div class="list-day"><button data-action="date-select" data-id="${d}" aria-pressed="${selectedDate === d}">${prettyDate(d)}${plannerNotes.mark(d)}</button><div>${items.map(agendaRow).join('')}</div></div>`).join('') : empty('이번 달 일정이 없습니다.')}</section>`;
+    .filter((group) => group.items.length);
+  return `<section class="panel month-list" aria-label="월간 목록">${groups.length ? groups.map(({ d, items }) => `<div class="list-day"><button data-action="date-select" data-id="${d}" aria-pressed="${selectedDate === d}">${prettyDate(d)}</button><div>${items.map(agendaRow).join('')}</div></div>`).join('') : empty('이번 달 일정이 없습니다.')}</section>`;
 }
 function agendaRow(e) {
   const content = `<span class="event-time">${e.start ? esc(e.start) + (e.end ? '–' + esc(e.end) : '') : '종일'}</span><span class="event-name">${esc(e.title)}${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</span>${icon(e.recurring ? 'next' : 'edit')}`;
@@ -801,6 +814,7 @@ function positionLessonList(scrollTop = 0) {
 function showStudent(id, tab='learning', { date, cid, link=false }={}) {
   const pane = $('#student-pane'), s = student(id);
   if (!pane || (id && !s)) return;
+  const previousRow = $('.student-roster .selected-row');
   chosenStudent = id;
   studentTab = tab === 'attachments' ? 'feedback' : tab;
   chosenCourse = cid || s?.courseIds[0] || '';
@@ -808,7 +822,13 @@ function showStudent(id, tab='learning', { date, cid, link=false }={}) {
   updateStudentHash();
   document.querySelectorAll('[data-roster-id]').forEach((tr) =>
     tr.classList.toggle('selected-row',tr.dataset.rosterId === id));
-  if (!s) { pane.replaceChildren(); return; }
+  if (!s) {
+    pane.replaceChildren();
+    resetFloor();
+    previousRow?.scrollIntoView({ block:'center' });
+    previousRow?.querySelector('a.student-cell')?.focus({ preventScroll:true });
+    return;
+  }
   pane.innerHTML = records.studentDetail(s,{ chosenCourse, studentTab, recordDate,
     invite:snapshot.mode === 'cloud' ? family.invite : null });
   positionLessonList();
@@ -817,10 +837,19 @@ function showStudent(id, tab='learning', { date, cid, link=false }={}) {
 function revealStudent(link=false) {
   const pane = $('#student-pane');
   if (!pane || !pane.childElementCount) return;
+  // The expanded register becomes a shorter list when the detail pane opens.
+  const list = $('.student-roster .table-scroll'), selected = list?.querySelector('.selected-row');
+  if (selected && list.scrollHeight > list.clientHeight) {
+    const offset = selected.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    const head = list.querySelector('thead')?.offsetHeight || 0;
+    if (offset < head || offset + selected.offsetHeight > list.clientHeight)
+      list.scrollTop += offset - Math.max(head, (list.clientHeight + head - selected.offsetHeight) / 2);
+  }
+  const top = pane.getBoundingClientRect().top;
   if (link) {
     const invite = $('.student-link',pane);
     if (invite) { invite.open = true; invite.scrollIntoView({block:'nearest'}); }
-  } else if (pane.getBoundingClientRect().top > innerHeight - 210) {
+  } else if (top < 64 || top > innerHeight - 210) {
     pane.scrollIntoView({ block:'start' });
   }
 }
@@ -1295,8 +1324,8 @@ document.addEventListener(
     const post = () => (shared ? sharedPosts : data().posts).find((p) => p.id === id);
     const book = () => books.find((row) => row.id === id);
     const actions = {
-      ...(route === 'schedule' && !isStaff() && !mail.isParent() && snapshot.mode !== 'none'
-        ? plannerNotes.actions(selectedDate,id) : {}),
+      ...(route === 'personal' && !isStaff() && !mail.isParent() && snapshot.mode !== 'none'
+        ? plannerNotes.actions(b.dataset.date, id) : {}),
       'assess': () => editAssessment(cid,b.dataset.date),
       'parent-switch': () => showParentFields($('#parent-login').elements.phone.value, !useParentCode),
       'parent-clear': async () => {
@@ -1533,7 +1562,11 @@ document.addEventListener(
   'change',
   safe(async (e) => {
     const t = e.target;
-    if (t.dataset.recordField)
+    if (t.id === 'personal-date' && route === 'personal') {
+      plannerNotes.filter(personalTab, t.value);
+      render();
+      $('#personal-date')?.focus({ preventScroll:true });
+    } else if (t.dataset.recordField)
       await updateRecord(t.dataset.recordStudent, t.dataset.recordCourse, t.dataset.recordField, t.value);
     else if (t.dataset.scoreStudent)
       await updateRecord(t.dataset.scoreStudent, t.dataset.scoreCourse, 'examScore', t.value);
@@ -1631,6 +1664,7 @@ store.subscribe((s) => {
   const enter = s.status === 'ready' && snapshot.status === 'loading';
   if (switched) {
     vault.reset();
+    plannerNotes.reset();
     resetFloor();
     boardToken++;
     loginError = '';

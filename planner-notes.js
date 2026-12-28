@@ -3,7 +3,14 @@ import { uid, validDate } from './academy-domain.js';
 const labels = { todo: '할 일', memo: '메모' };
 const supported = (row) => row.kind === 'todo' || row.kind === 'memo';
 
-export function makePlannerNotes({ data, esc, btn, icon, openDialog, confirmDelete, change, remove, dateKey }) {
+export function makePlannerNotes({ data, esc, btn, icon, openDialog, confirmDelete, change, remove, dateKey, prettyDate, personalHeader, empty }) {
+  const dates = { todo: '', memo: '' };
+  function filter(kind, day) {
+    if (Object.hasOwn(labels, kind)) dates[kind] = validDate(day) ? day : '';
+  }
+  function reset() {
+    dates.todo = dates.memo = '';
+  }
   const rowsFor = (date) => data().events.filter((e) => e.date === date && supported(e));
   const find = (date, id) => {
     const row = rowsFor(date).find((r) => r.id === id);
@@ -11,19 +18,12 @@ export function makePlannerNotes({ data, esc, btn, icon, openDialog, confirmDele
     return row;
   };
 
-  function mark(date) {
-    const rows = rowsFor(date);
-    if (!rows.length) return '';
-    const count = rows.filter((r) => r.kind === 'todo').length;
-    const label = [count && `할 일 ${count}개`, rows.length > count && `메모 ${rows.length - count}개`].filter(Boolean).join(', ');
-    return `<span class="pn-mark" title="${label}">${label}</span>`;
-  }
   function item(row) {
     const todo = row.kind === 'todo';
     const label = labels[row.kind];
     const value = todo ? row.title : row.notes;
     const short = esc(value.slice(0, 50));
-    const ref = `type="button" data-id="${esc(row.id)}"`;
+    const ref = `type="button" data-id="${esc(row.id)}" data-date="${esc(row.date)}"`;
     const toggle = todo
       ? btn(`<span>${row.done ? icon('check') : ''}</span>`, 'planner-toggle', 'pn-check',
         `${ref} role="checkbox" aria-checked="${!!row.done}" aria-label="${short} 완료"`)
@@ -35,21 +35,37 @@ export function makePlannerNotes({ data, esc, btn, icon, openDialog, confirmDele
       ${btn(icon('close'), 'planner-delete', 'pn-delete', `${ref} aria-label="${label} 삭제 ${short}"`)}
     </li>`;
   }
-  function view(date) {
-    const rows = rowsFor(date);
-    return Object.entries(labels).map(([kind, label]) => {
-      const list = rows.filter((r) => r.kind === kind);
-      const count = kind === 'todo'
-        ? `${list.filter((r) => r.done).length}/${list.length} 완료`
-        : `${list.length}개`;
-      return `<section class="panel planner-notes" aria-label="${label}">
-        <div class="panel-header">
-          <h2>${label}${list.length ? ` <span class="count">${count}</span>` : ''}</h2>
-          ${btn(icon('plus'), 'planner-' + kind, 'ghost', `type="button" aria-label="${label} 추가"`)}
+  function view(kind) {
+    const label = labels[kind], today = dateKey();
+    const rows = data().events.filter((r) => r.kind === kind);
+    const days = [...new Set([today, ...rows.map((row) => row.date)])].sort().reverse();
+    if (!days.includes(dates[kind])) dates[kind] = '';
+    const date = dates[kind];
+    const groups = new Map();
+    for (const row of rows) {
+      if (date && row.date !== date) continue;
+      if (!groups.has(row.date)) groups.set(row.date, []);
+      groups.get(row.date).push(row);
+    }
+    const visible = date ? groups.get(date) || [] : rows;
+    const count = kind === 'todo'
+      ? `${visible.filter((r) => r.done).length}/${visible.length} 완료` : `${visible.length}개`;
+    const add = btn(icon('plus') + label + ' 추가', 'planner-' + kind, 'primary',
+      `type="button" data-date="${date || today}"`);
+    const dateLabel = (d) => (d.slice(0,4) === today.slice(0,4) ? '' : d.slice(0,4) + '년 ') + prettyDate(d);
+    return personalHeader(kind, add) +
+      `<section class="panel planner-notes" aria-label="${label}">
+        <div class="panel-header"><h2>${label} <span class="count">${count}</span></h2>
+          <select id="personal-date" aria-label="${label} 날짜">
+            <option value="">전체 날짜</option>
+            ${days.map(d => `<option value="${d}" ${date === d ? 'selected' : ''}>${d === today ? '오늘' : dateLabel(d)}</option>`).join('')}
+          </select>
         </div>
-        ${list.length ? `<ul>${list.map(item).join('')}</ul>` : ''}
+        ${groups.size ? days.filter(d => groups.has(d)).map(d =>
+          `<div class="pn-day"><h3><time datetime="${d}">${dateLabel(d)}</time>${d === today ? '<span>오늘</span>' : ''}</h3>
+            <ul>${groups.get(d).map(item).join('')}</ul></div>`
+        ).join('') : empty(`${date ? '이 날짜에 ' : ''}등록된 ${kind === 'todo' ? '할 일이' : '메모가'} 없습니다.`)}
       </section>`;
-    }).join('');
   }
 
   function edit(kind, day, previous) {
@@ -70,6 +86,7 @@ export function makePlannerNotes({ data, esc, btn, icon, openDialog, confirmDele
         const current = previous && find(day, previous.id);
         if (current && (current.kind !== kind || current.title !== previous.title || current.notes !== previous.notes))
           throw Error('내용이 변경되었습니다. 항목을 다시 열어 주세요.');
+        if (dates[kind]) filter(kind, date);
         await change('events', {
           id: current?.id || uid(), kind, date, start: '', end: '', courseId: '',
           title: todo ? value : '메모', notes: todo ? '' : value,
@@ -97,5 +114,5 @@ export function makePlannerNotes({ data, esc, btn, icon, openDialog, confirmDele
       },
     };
   }
-  return { view, mark, actions };
+  return { view, filter, reset, actions };
 }

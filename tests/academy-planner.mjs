@@ -12,6 +12,9 @@ function setup() {
   const state = {};
   const planner = makePlannerNotes({
     data: () => db, dateKey: () => day,
+    prettyDate: (value) => value,
+    personalHeader: (tab, action) => action,
+    empty: (text) => text,
     esc: (s) => String(s).replaceAll('<','&lt;').replaceAll('"','&quot;'),
     btn: (text, action, cls, attrs) => `<button data-action="${action}" ${attrs}>${text}</button>`,
     icon: () => '',
@@ -41,43 +44,60 @@ function setup() {
 
 test('teacher to-dos and memos stay separate from calendar events, dates and family records', async () => {
   const p = setup();
-  assert.equal(p.mark(day), '');
-  assert.doesNotMatch(p.view(day), /기존 일정/);
+  assert.doesNotMatch(p.view('todo'), /기존 일정/);
+  assert.match(p.view('memo'), /등록된 메모가 없습니다/);
   p.act('todo');
   assert.match(p.state.body, /value="2026-12-26"/);
   await p.state.submit({ date:day, title:'  <중요> 첨삭  ' });
   const task = p.data().events[1];
   assert.equal(task.title, '<중요> 첨삭');
   assert.equal(task.done, false);
-  assert.match(p.view(day), /role="checkbox" aria-checked="false"/);
+  assert.match(p.view('todo'), /role="checkbox" aria-checked="false"/);
   p.act('memo');
   await p.state.submit({ date:day, notes:'수업 전\n<개인 메모>' });
   const memo = p.data().events[2];
-  assert.match(p.view(day), /&lt;중요>/);
-  assert.doesNotMatch(p.view(day), /<개인 메모>/);
-  assert.match(p.mark(day), /할 일 1개, 메모 1개/);
-  assert.equal(p.mark(tomorrow), '');
-  assert.doesNotMatch(p.view(tomorrow), /중요|개인 메모/);
+  assert.match(p.view('todo'), /&lt;중요>/);
+  assert.doesNotMatch(p.view('todo'), /개인 메모/);
+  assert.match(p.view('memo'), /&lt;개인 메모>/);
+  assert.doesNotMatch(p.view('memo'), /중요|기존 일정/);
   assert.doesNotMatch(JSON.stringify(familyProjection('t', { id:'s', courseIds:['course-1'] }, p.data())), /개인 메모|중요|기존 일정/);
   p.act('toggle', task.id);
-  assert.match(p.view(day), /1\/1 완료.*aria-checked="true"/s);
+  assert.match(p.view('todo'), /1\/1 완료.*aria-checked="true"/s);
   p.act('edit', task.id);
   await p.state.submit({ date:tomorrow, title:'추가 첨삭' });
   assert.equal(p.data().events[1].done, true);
-  assert.match(p.view(tomorrow), /추가 첨삭/);
+  assert.match(p.view('todo'), /data-date="2026-12-27".*추가 첨삭/s);
   p.act('toggle', task.id, tomorrow);
   assert.equal(p.data().events[1].done, false);
   p.act('edit', memo.id);
   assert.match(p.state.body, /&lt;개인 메모>/);
   await p.state.submit({ date:day, notes:'바꾼 메모' });
-  assert.match(p.view(day), /바꾼 메모/);
+  assert.match(p.view('memo'), /바꾼 메모/);
   p.act('delete', memo.id);
   assert.equal(p.data().events.length, 3);
   p.state.del();
-  assert.equal(p.mark(day), '');
+  assert.doesNotMatch(p.view('memo'), /바꾼 메모/);
   p.act('delete', task.id, tomorrow);
   p.state.del();
   assert.deepEqual(p.data().events.map((r) => r.id), ['regular']);
+});
+
+test('the personal space shows all dates, remembers the date by tab and resets on account change', async () => {
+  const p = setup();
+  for (const date of [day, tomorrow]) {
+    p.act('todo');
+    await p.state.submit({date, title: date === day ? '오늘 과제' : '내일 첨삭'});
+  }
+  p.act('memo');
+  await p.state.submit({date:day,notes:'수업 준비'});
+  assert.match(p.view('todo'), /내일 첨삭.*오늘 과제/s);
+  p.filter('todo', tomorrow);
+  assert.match(p.view('todo'), /0\/1 완료/);
+  assert.match(p.view('todo'), /data-action="planner-todo"[^>]+data-date="2026-12-27"/);
+  assert.doesNotMatch(p.view('todo'), /오늘 과제/);
+  assert.match(p.view('memo'), /수업 준비/);
+  p.reset();
+  assert.match(p.view('todo'), /오늘 과제/);
 });
 
 test('invalid dates and blank or stale items cannot overwrite a regular event or a different day', async () => {
