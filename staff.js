@@ -209,7 +209,7 @@ export function makeStaff({
     const other =
       kind === 'teachers'
         ? toggle('evaluations', '강사 평가', evaluations.length)
-        : `<button class="btn small staff-detail-toggle" type="button" data-lessons="student" data-student-id="${esc(row.id)}">수업 기록</button>`;
+        : `<button class="btn small staff-detail-toggle" type="button" data-lessons="student" data-student-id="${esc(row.id)}" aria-label="${esc(row.name)} 학부모 발송 내역과 수업 기록" title="학부모 알림과 수업 기록">발송 내역</button>`;
     return `<div class="staff-record-actions">${other}${toggle('complaints', '컴플레인', complaints.length)}</div>`;
   }
   function recordHistory(kind, row, complaints, evaluations, data) {
@@ -308,7 +308,10 @@ export function makeStaff({
         kind === 'teachers' && status !== '퇴직'
           ? button('강사 연락', 'contact', ref(kind, row.id) + ` title="${esc(row.name)} 강사에게 연락"`, 'primary small')
           : '';
-      const buttons = `<div class="staff-controls"><div class="staff-buttons${contact ? ' with-contact' : ''}">${contact}${editLink(kind, row, '편집', 'btn secondary small')}${removeButton(kind, row)}</div>${recordLinks(kind, row, complaints, evaluations)}</div>`;
+      const primary = kind === 'students'
+        ? `<button type="button" class="btn primary small" data-lessons="report" data-student-id="${esc(row.id)}" aria-label="${esc(row.name)} 리포트">리포트</button>`
+        : contact;
+      const buttons = `<div class="staff-controls"><div class="staff-buttons${primary ? ' with-contact' : ''}">${primary}${editLink(kind, row, '편집', 'btn secondary small')}${removeButton(kind, row)}</div>${recordLinks(kind, row, complaints, evaluations)}</div>`;
       const values =
         kind === 'students'
           ? [
@@ -369,7 +372,7 @@ export function makeStaff({
     return (
       header(
         title,
-        (work ? '' : '<button type="button" class="btn secondary" data-lessons="all">수업 기록</button>') +
+        (work ? '' : '<button type="button" class="btn secondary" data-lessons="all" title="학부모 알림과 수업 기록">발송 내역</button><button type="button" class="btn secondary" data-lessons="reports">리포트</button>') +
           addButton(kind),
         count(meta),
       ) +

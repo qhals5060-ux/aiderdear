@@ -134,8 +134,8 @@ export function makeRecords(ctx) {
     const records = rows || data().records.filter((r)=>r.studentId === s.id).sort((a,b)=>b.date.localeCompare(a.date));
     if (studentTab === 'feedback' || studentTab === 'attachments') return lessonView(s, cid, records, recordDate);
     if (studentTab === 'loans') return loanView(s);
-    if (studentTab === 'report') return reportView({
-      records, courses:s.courseIds.map(course).filter(Boolean), teacher:true, courseId:cid, date:recordDate,
+    if (studentTab === 'report') return (ctx.reportPanel || reportView)({
+      student:s, records, courses:s.courseIds.map(course).filter(Boolean), teacher:true, courseId:cid, date:recordDate,
     });
     return learningView(s, cid, recordDate, records);
   }

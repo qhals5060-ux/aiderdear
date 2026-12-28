@@ -321,7 +321,8 @@ service cloud.firestore {
       }
       function validLesson(p) {
         return p.keys().hasOnly(['id','ownerId','studentId','studentName','grade','teacherName','teacherEmail',
-                                 'lessonDate','week','createdAt','courses','records','attachments'])
+                                 'lessonDate','week','createdAt','courses','records','attachments','alertBody'])
+          && (!('alertBody' in p) || (p.alertBody is string && p.alertBody.size() <= 1200))
           && rowId(itemId) && p.id == itemId && rowId(p.studentId)
           && p.studentName is string && p.studentName.size() > 0 && p.studentName.size() <= 100
           && p.grade is string && p.grade.size() <= 80
@@ -338,6 +339,7 @@ service cloud.firestore {
         return !exists(ref) && alert.kind == 'alert' && alert.id == itemId && alert.ownerId == p.ownerId
           && alert.createdAt == request.time && alert.studentId == p.studentId
           && alert.week == p.week && alert.lessonDate == p.lessonDate
+          && (!('alertBody' in p) || p.alertBody == alert.body)
           && view.ownerId == p.ownerId && view.studentId == p.studentId
           && view.studentName == p.studentName && view.grade == p.grade;
       }

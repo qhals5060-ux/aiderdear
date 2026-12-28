@@ -1,7 +1,7 @@
 import { lessonGroups } from './lesson-groups.js';
 import { lessonScores, sharedReportRecord } from './lesson-view.js';
 import { reportView } from './report.js';
-export function familyViews({ esc, icon, btn, empty, prettyDate }) {
+export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = reportView }) {
   const logo = () =>
     '<img class="family-logo" src="/munsayu.avif" alt="문해와 사유" width="800" height="172" fetchpriority="high">';
   const action = (label, name, style = 'secondary', attrs = '') =>
@@ -128,9 +128,10 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
 
     let content;
     if (activeTab === 'report') {
-      content = reportView({
+      content = reportPanel({
+        student:{id:profile.studentId, name:profile.studentName},
         records: records.map((r) => sharedReportRecord(r)).filter(Boolean),
-        courses: courses.map(({ id, title }) => ({ id, title })),
+        courses: courses.map(({ id, title, monthlyReports }) => ({ id, title, monthlyReports })),
       });
     } else if (activeTab === 'feedback') {
       const lessons = lessonGroups(records, items(profile.attachments))

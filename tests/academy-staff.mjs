@@ -158,6 +158,10 @@ test('staff directories assign a teacher, filter contacts, protect loans and avo
   };
   await s.edit('students', '', student);
   const studentId = s.data.students[0].id;
+  Object.assign(s.data.students[0],{sourceOwnerId:'owner-a',sourceStudentId:'source-a'});
+  await s.edit('students', studentId, {...student,notes:'연결 유지 확인'});
+  assert.equal(s.data.students[0].sourceOwnerId,'owner-a');
+  assert.equal(s.data.students[0].sourceStudentId,'source-a');
   for (const key of ['가상 강사', '보호자', '0001234', '가상 강좌']) {
     s.filter('students', 'q', key);
     assert.match(s.page('students'), /연습 학생/);
@@ -213,6 +217,8 @@ test('staff complaints follow both student and original teacher even after reass
   };
   s.data.students.push(row);
   assert.match(s.page('students'), /data-lessons="all"/);
+  assert.match(s.page('students'), /data-lessons="reports"/);
+  assert.match(s.page('students'), /data-lessons="report" data-student-id="student-1"/);
   assert.match(s.page('students'), /data-lessons="student" data-student-id="student-1"/);
   s.click('history', 'students', row.id, 'complaints');
   assert.match(s.page('students'), /학부모 컴플레인 기록/);

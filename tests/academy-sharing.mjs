@@ -11,7 +11,8 @@ const message = {
   studentId: 'student',
   week: 3,
   lessonDate: date,
-  body: 'private',
+  body: '학부모에게 실제 발송한 본문',
+  familyKey: 'private',
 };
 const user = { uid: 'teacher', name: '연습 강사', email: 'teacher@example.invalid' };
 const record = {
@@ -55,6 +56,7 @@ const project = (patch = {}, fileIds = ['file', 'file']) =>
 
 test('staff snapshot restricts lesson, student, course, delivered feedback and chosen files', () => {
   const lesson = project();
+  assert.equal(lesson.alertBody, message.body);
   assert.equal(lesson.records.length, 1);
   assert.equal(lesson.records[0].feedback, '전달함\n\n추가 전달');
   assert.equal(lesson.records[0].examScore, '0');
@@ -83,6 +85,8 @@ test('notification, projection and exact attachment grants share one write batch
   );
   assert.equal(writes[0][1].createdAt, stamp);
   assert.equal(writes[1][1].createdAt, stamp);
+  assert.equal(writes[1][1].alertBody, writes[0][1].body);
+  assert.equal('familyKey' in writes[1][1], false);
   assert.deepEqual(writes[2][1], {
     ownerId: 'teacher',
     studentId: 'student',

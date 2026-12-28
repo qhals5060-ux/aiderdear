@@ -138,6 +138,50 @@
   color: var(--red);
   background: #fff4f4;
 }
+.agenda .pn-checklist {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pn-checklist .panel-header {flex: none}
+.pn-checklist .pn-none {padding: 15px 12px; text-align: center; color: var(--muted); font-size: 13px}
+.agenda .pn-checklist ul {
+  overflow-y: auto;
+  max-height: 210px;
+  padding: 2px 7px;
+}
+.pn-checklist .pn-text {font-size: 13px; min-height: 38px; padding-block: 7px}
+.pn-checklist .pn-text span {display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden}
+@media (min-width: 881px) {
+  /* Only the calendar sets the row height. Each panel can scroll independently. */
+  .planner .calendar-panel + .agenda:has(.pn-checklist) {
+    align-self: stretch;
+    contain: size;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .calendar-panel + .agenda:has(.pn-checklist) > .panel {
+    overflow-y: auto;
+    min-height: 102px;
+  }
+  .calendar-panel + .agenda:has(.pn-checklist) > .panel:first-child {max-height: 34%}
+  .calendar-panel + .agenda:has(.pn-checklist) > .panel:last-child {min-height: 30%}
+  .calendar-panel + .agenda:has(.pn-checklist) .panel-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: white;
+  }
+  .calendar-panel + .agenda > .panel.pn-checklist {max-height: 54%; overflow: hidden}
+  .calendar-panel + .agenda .pn-checklist ul {max-height: none}
+}
+@media (min-width: 671px) and (max-width: 880px) {
+  .planner .agenda:has(.pn-checklist) > .panel:last-child {grid-column: 1/-1}
+}
+@media (max-width: 670px) {
+  .agenda .pn-checklist ul {max-height: 150px}
+}
 @media (max-width: 415px) {
   .account:has(.personal-link:not([hidden])) #storage-status {display:none}
 }

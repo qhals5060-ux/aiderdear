@@ -186,6 +186,22 @@ export function validateData(input) {
     if (!Array.isArray(row.courseIds) || new Set(row.courseIds).size !== row.courseIds.length)
       fail('수강 강좌를 확인해 주세요.');
     row.courseIds.forEach((id) => course(id, true));
+    if (row.monthlyReports !== undefined) {
+      if (!Array.isArray(row.monthlyReports)) fail('월간 리포트 목록을 확인해 주세요.');
+      const periods = new Set();
+      for (const report of row.monthlyReports) {
+        if (!report || typeof report.shared !== 'boolean' ||
+            !Number.isSafeInteger(report.startWeek) || report.startWeek < 1 || report.startWeek % 4 !== 1 ||
+            !/^[0-9a-f]{16}$/.test(report.sourceKey))
+          fail('월간 리포트의 주차와 공개 설정을 확인해 주세요.');
+        course(report.courseId, true);
+        date(report.startDate, '리포트 시작일', true);
+        text(report.text, '월간 리포트', 3000, true);
+        const key = `${report.courseId}/${report.startDate}`;
+        if (periods.has(key)) fail('같은 강좌와 기간의 월간 리포트가 중복됩니다.');
+        periods.add(key);
+      }
+    }
   }
   const recordKeys = new Set();
   for (const row of data.records) {

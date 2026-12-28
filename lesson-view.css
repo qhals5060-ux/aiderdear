@@ -14,10 +14,25 @@ dialog.lesson-view[open] {
   display: flex;
   flex-direction: column;
 }
+dialog.lesson-view.lv-direct {
+  width: min(1110px, calc(100vw - 22px));
+}
+dialog.lesson-view.lv-direct .lv-filters {
+  grid-template-columns: minmax(0, 1fr);
+}
+dialog.lesson-view.lv-direct .lv-filters label {
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+dialog.lesson-view.lv-direct .lv-report {margin-bottom: 0}
 @media (min-height: 491px) {
   /* Keep both selectors in place as the selected lesson's feedback changes length. */
   dialog.lesson-view[open]:has(.lv-filters) {
     height: min(690px, 88dvh);
+  }
+  dialog.lesson-view.lv-direct[open]:has(.lv-filters) {
+    height: min(990px, 92dvh);
   }
 }
 .lesson-view .dialog-header {
@@ -160,6 +175,25 @@ dialog.lesson-view[open] {
 .lv-card + .lv-card {
   margin-top: 12px;
 }
+.lv-delivery {
+  margin-top: 11px;
+  padding: 11px 13px;
+  background: #edf4ff;
+  border-radius: 9px;
+}
+.lv-delivery > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  font-size: 12px;
+  color: #234f87;
+}
+.lv-delivery time, .lv-delivery small {font-size: 11px; color: #526884}
+.lv-delivery p {margin: 5px 0 0; white-space: pre-wrap; color: #173552; font-size: 14px; line-height: 1.6}
+.lv-earlier {font-size: 12px; color: var(--blue); margin-top: 7px}
+.lv-earlier summary {cursor: pointer; padding: 5px}
 .lv-card h3,
 .lv-card h4 {
   margin: 0;
@@ -212,6 +246,11 @@ dialog.lesson-view[open] {
   color: #344966;
   line-height: 1.72;
   white-space: pre-wrap;
+}
+.lv-feedback + .lv-feedback {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 .lv-file {
   width: 100%;

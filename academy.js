@@ -2,6 +2,7 @@ import { makeStaff } from './staff.js';
 import { makePlannerNotes } from './planner-notes.js';
 import { makeVault } from './vault.js';
 import { handleReportEvent } from './report.js';
+import { makeMonthlyUI } from './monthly-ui.js';
 import { openAssessment } from './report-editor.js';
 import { validateAssessment } from './assessments.js';
 import { makeCatalog } from './catalog.js';
@@ -299,6 +300,15 @@ function personalHeader(tab, action) {
 }
 const plannerNotes = makePlannerNotes({ ...schoolUI, data, btn, change, remove, personalHeader });
 const vault = makeVault({ ...schoolUI, btn, store, personalHeader });
+const reports = makeMonthlyUI({
+  ...schoolUI, change,
+  canEdit: id => writable() && !isStaff() && !mail.isParent() &&
+    route === 'students' && studentTab === 'report' && chosenStudent === id,
+  redraw: () => mail.isParent() ? selectFamilyTab('report') : changeStudentTab('report'),
+});
+for (const type of ['click','change']) document.addEventListener(type, safe((e) => {
+  if (!e.target.closest('.lv-report')) return reports.handle(e);
+}));
 for (const type of ['click', 'keydown', 'change']) document.addEventListener(type, handleReportEvent);
 const lessonView = makeLessonView({ ...schoolUI, watch:store.watchLessons, download:store.downloadLessonFile });
 const catalog = makeCatalog({
@@ -346,7 +356,7 @@ function staffSettings() {
   <dt>실무자 공용</dt><dd>일정 · 학생 · 업무</dd><dt>강사와 공유</dt><dd>공지사항 · 도서관</dd></dl>
   <div class="settings-actions">${btn('로그아웃','logout','secondary')}${installLink()}</div></div></section>`;
 }
-const family = familyViews({ esc, icon, btn, empty, prettyDate });
+const family = familyViews({ esc, icon, btn, empty, prettyDate, reportPanel:reports.view });
 let loginRole = location.hash === '#staff' ? 'staff' : location.hash === '#parent' ? 'parent' : location.hash === '#teacher' ? 'teacher' : '';
 let familyTab = 'records',
   loginError = '';
@@ -575,6 +585,8 @@ function render() {
           (snapshot.user?.staffManager ? btn('실무자 입력어 변경','staff-code','secondary') : '') }),
   };
   const rosterTop = $('.student-roster .table-scroll')?.scrollTop || 0;
+  const checklist = $('.pn-checklist');
+  const checklistTop = checklist?.dataset.date === selectedDate ? checklist.querySelector('ul')?.scrollTop : 0;
   const daysTop = $('.lesson-days')?.scrollTop || 0;
   const openSections = [...document.querySelectorAll('#student-pane details[open]')].map(n=>n.className);
   $('#main').innerHTML =
@@ -582,6 +594,8 @@ function render() {
     (demo ? mail.strip() : '') +
     views[route]();
   if (route === 'vault' && ['cloud','demo'].includes(snapshot.mode) && snapshot.status === 'ready') vault.enter();
+  const tasks = $('.pn-checklist ul');
+  if (tasks && checklistTop) tasks.scrollTop = checklistTop;
   const rosterScroll = $('.student-roster .table-scroll');
   if (rosterScroll) {
     rosterScroll.scrollTop = rosterTop;
@@ -664,6 +678,7 @@ function renderSchedule() {
     `<div class="planner">${calendar}<aside class="agenda">
    <section class="panel"><div class="panel-header"><h2>${prettyDate(selectedDate)}</h2>${btn(icon('plus'), 'event-new', 'ghost', `data-id="${selectedDate}" aria-label="선택일 일정 추가"`)}</div>
      ${agenda.length ? agenda.map(agendaRow).join('') : empty('등록된 일정이 없습니다.')}</section>
+    ${plannerNotes.checklist(selectedDate)}
    <section class="panel"><div class="panel-header"><h2>강좌 시간표</h2><a href="#courses" class="text-link" aria-label="강좌 보기">${icon('arrow')}</a></div><div class="timetable">
    ${data()
      .courses.map(
@@ -761,6 +776,7 @@ function recordSelect(sid, cid, field, value, options) {
     .join('')}</select>`;
 }
 const records = makeRecords({
+  reportPanel: reports.view,
   split: true,
   weekButton: mail.weekButton,
   esc,
@@ -1324,8 +1340,8 @@ document.addEventListener(
     const post = () => (shared ? sharedPosts : data().posts).find((p) => p.id === id);
     const book = () => books.find((row) => row.id === id);
     const actions = {
-      ...(route === 'personal' && !isStaff() && !mail.isParent() && snapshot.mode !== 'none'
-        ? plannerNotes.actions(b.dataset.date, id) : {}),
+      ...(['personal','schedule'].includes(route) && !isStaff() && !mail.isParent() && snapshot.mode !== 'none'
+        ? plannerNotes.actions(route === 'schedule' ? selectedDate : b.dataset.date, id) : {}),
       'assess': () => editAssessment(cid,b.dataset.date),
       'parent-switch': () => showParentFields($('#parent-login').elements.phone.value, !useParentCode),
       'parent-clear': async () => {
@@ -1663,6 +1679,7 @@ store.subscribe((s) => {
   const switched = accountKey(s) !== accountKey(snapshot);
   const enter = s.status === 'ready' && snapshot.status === 'loading';
   if (switched) {
+    reports.reset();
     vault.reset();
     plannerNotes.reset();
     resetFloor();

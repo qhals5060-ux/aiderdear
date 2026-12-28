@@ -31,6 +31,7 @@ export function lessonForStaff(data, user, message, input) {
   return {
     id, ownerId, studentId, studentName: student.name, grade: student.grade || '',
     teacherName: (user.name || '강사').slice(0,100), teacherEmail: user.email, lessonDate, week,
+    ...(message.body ? {alertBody: message.body} : {}),
     courses: [{id:course.id, title:course.title}], records, attachments,
   };
 }

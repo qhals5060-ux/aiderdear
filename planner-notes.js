@@ -29,12 +29,22 @@ export function makePlannerNotes({ data, esc, btn, icon, openDialog, confirmDele
         `${ref} role="checkbox" aria-checked="${!!row.done}" aria-label="${short} 완료"`)
       : '';
     return `<li class="pn-item">${toggle}
-      <button ${ref} class="pn-text" data-action="planner-edit" aria-label="${label} 편집 ${short}">
+      <button ${ref} class="pn-text" data-action="planner-edit" aria-label="${label} 편집 ${short}"${todo ? ` title="${esc(value)}"` : ''}>
         <span>${esc(value)}</span>${icon('edit')}
       </button>
       ${btn(icon('close'), 'planner-delete', 'pn-delete', `${ref} aria-label="${label} 삭제 ${short}"`)}
     </li>`;
   }
+  function checklist(date) {
+    const tasks = rowsFor(date).filter(r => r.kind === 'todo');
+    const count = tasks.length ? ` <span class="count">${tasks.filter(r => r.done).length}/${tasks.length} 완료</span>` : '';
+    const add = btn(icon('plus'), 'planner-todo', 'ghost', `type="button" data-date="${esc(date)}" aria-label="할 일 추가"`);
+    return `<section class="panel planner-notes pn-checklist" data-date="${esc(date)}" aria-label="${prettyDate(date)} 할 일">
+      <div class="panel-header"><h2>할 일${count}</h2>${add}</div>
+      ${tasks.length ? `<ul>${tasks.map(item).join('')}</ul>` : '<p class="pn-none">등록된 할 일이 없습니다.</p>'}
+    </section>`;
+  }
+
   function view(kind) {
     const label = labels[kind], today = dateKey();
     const rows = data().events.filter((r) => r.kind === kind);
@@ -114,5 +124,5 @@ export function makePlannerNotes({ data, esc, btn, icon, openDialog, confirmDele
       },
     };
   }
-  return { view, filter, reset, actions };
+  return { view, checklist, filter, reset, actions };
 }

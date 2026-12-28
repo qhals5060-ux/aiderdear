@@ -1,4 +1,5 @@
 import { sharedAssessment } from './assessments.js';
+import { publishedPeriods } from './monthly-data.js';
 
 // Guardian-facing data is a separate, explicit projection. Never copy the workspace.
 export function normalizeMobile(raw) {
@@ -28,7 +29,12 @@ export function familyProjection(ownerId, s, data) {
   const own = (row) => row.studentId === s.id;
   const courses = data.courses
     .filter((c) => s.courseIds.includes(c.id))
-    .map(({ id, title, days, start, end }) => ({ id, title, days, start: start || '', end: end || '' }));
+    .map((course) => {
+      const { id, title, days, start, end } = course;
+      const monthlyReports = publishedPeriods(s, course, data.records);
+      return { id, title, days, start: start || '', end: end || '',
+        ...(monthlyReports.length ? { monthlyReports } : {}) };
+    });
   const records = data.records
     .filter(own)
     .map((r) => {

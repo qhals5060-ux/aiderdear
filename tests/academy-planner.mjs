@@ -100,6 +100,28 @@ test('the personal space shows all dates, remembers the date by tab and resets o
   assert.match(p.view('todo'), /오늘 과제/);
 });
 
+test('schedule checklist follows the selected date, shares completion and excludes notes', async () => {
+  const p = setup();
+  assert.match(p.checklist(day), /등록된 할 일이 없습니다/);
+  assert.match(p.checklist(day), /data-action="planner-todo"[^>]+data-date="2026-12-26"/);
+  p.act('todo');
+  await p.state.submit({date:day, title:'<첨삭> 검토'});
+  p.act('memo');
+  await p.state.submit({date:day, notes:'개인 노트'});
+  p.act('todo');
+  await p.state.submit({date:tomorrow, title:'다음 수업'});
+  p.filter('todo', tomorrow);
+  assert.match(p.checklist(day), /0\/1 완료.*aria-checked="false".*&lt;첨삭>/s);
+  assert.doesNotMatch(p.checklist(day), /다음 수업|기존 일정|개인 노트/);
+  const id = p.data().events[1].id;
+  p.act('toggle', id);
+  assert.match(p.checklist(day), /1\/1 완료.*aria-checked="true"/s);
+  p.filter('todo', '');
+  assert.match(p.view('todo'), /1\/2 완료/);
+  p.act('toggle', id);
+  assert.match(p.checklist(day), /0\/1 완료/);
+});
+
 test('invalid dates and blank or stale items cannot overwrite a regular event or a different day', async () => {
   const p = setup();
   for(const op of ['edit', 'toggle', 'delete']) assert.throws(() => p.act(op, 'regular'));
