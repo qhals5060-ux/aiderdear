@@ -73,7 +73,7 @@ export function makeRecords(ctx) {
     );
   }
 
-  function studentDetail(s, { chosenCourse, studentTab = 'learning', recordDate = dateKey() }) {
+  function studentDetail(s, { invite, chosenCourse, studentTab = 'learning', recordDate = dateKey() }) {
     const cid = s.courseIds.includes(chosenCourse) ? chosenCourse : s.courseIds[0] || '';
     const records = data()
       .records.filter((r) => r.studentId === s.id)
@@ -84,10 +84,11 @@ export function makeRecords(ctx) {
     const top =
       `<a class="back-link" href="#students">← 학생 목록</a>` +
       header(s.name, btn('학생 편집', 'student-edit', 'secondary', attrs(s.id)), titleMeta) +
-      `<div class="student-subline">${courseLinks(s)}${parent ? `<span class="item-meta">${s.parentName?'학부모':'연락처'} ${parent}</span>` : ''}</div>` +
+      `<div class="student-subline">${courseLinks(s)}${parent ? `<span class="item-meta">${s.parentName ? '학부모' : '연락처'} ${parent}</span>` : ''}</div>` +
       (s.notes
         ? `<details class="student-notes"><summary>학생 메모</summary><p>${esc(s.notes)}</p></details>`
         : '') +
+      (invite ? invite(s) : '') +
       `<div class="detail-tabs tabs" role="tablist" aria-label="학생 기록">${Object.entries(tabs)
         .map(([key, label]) =>
           btn(

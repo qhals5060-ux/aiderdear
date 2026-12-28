@@ -1,3 +1,5 @@
+import { familyViews } from './family.js';
+import { normalizeMobile, newFamilyCode, familyKey } from './family-data.js';
 import { makeRecords } from './records.js';
 import { store, previewOnly } from './academy-store.js';
 
@@ -208,8 +210,94 @@ $('#go-home').addEventListener('click', () => installer.close());
 installer.addEventListener('close', () => {
   if (location.hash === '#install') history.replaceState(null, '', '#schedule');
 });
+
+const family = familyViews({ esc, icon, btn, empty, prettyDate });
+let loginRole = location.hash === '#parent' ? 'parent' : location.hash === '#teacher' ? 'teacher' : '';
+let familyTab = 'records',
+  loginError = '';
+async function selectFamilyTab(id) {
+  if (snapshot.mode !== 'parent') return;
+  familyTab = id;
+  const token = ++boardToken;
+  boardStatus = '';
+  boardError = '';
+  if (id !== 'library') {
+    render();
+    return;
+  }
+  boardStatus = 'loading';
+  render();
+  try {
+    const list = await store.getBoard('academyLibrary');
+    if (token === boardToken) books = list;
+  } catch (e) {
+    if (token === boardToken) boardError = e.message;
+  } finally {
+    if (token === boardToken) {
+      boardStatus = '';
+      render();
+    }
+  }
+}
+function startIssue(id) {
+  const s = student(id);
+  if (!s || snapshot.mode !== 'cloud') return;
+  if (!/^01[016789]\d{7,8}$/.test(normalizeMobile(s.parentPhone)))
+    throw Error('학생 편집에서 학부모 휴대폰 번호를 확인해 주세요.');
+  openDialog(
+    '학부모 연결',
+    `<p class="span-2"><strong>${esc(s.name)}</strong> · ${esc(s.parentPhone)}</p><p class="span-2">학부모가 이 번호와 연결 코드로 로그인하면 이 학생의 출결, 과제, 시험, 전달 완료 피드백, 첨삭, 도서 기록을 볼 수 있습니다.</p>${s.parentKey ? '<p class="span-2">이전 연결은 즉시 해제됩니다.</p>' : ''}`,
+    async () => {
+      const code = newFamilyCode();
+      const parentKey = await familyKey(s.parentPhone, code);
+      if (student(id)?.parentPhone !== s.parentPhone) throw Error('연락처가 바뀌었습니다. 다시 확인해 주세요.');
+      await change('students', { ...s, parentKey });
+      if (snapshot.mode !== 'cloud' || !$('#editor').open || student(id)?.parentKey !== parentKey) return;
+      const message = `[문해와 사유] 학부모 로그인\n${location.origin}/#parent\n등록된 휴대폰 번호와 아래 연결 코드를 입력해 주세요.\n${code}`;
+      $('#dialog-title').textContent = '연결 코드 발급 완료';
+      $('#dialog-body').innerHTML =
+        `<div class="form-grid"><label class="field span-2">학부모 전달용 안내문<textarea id="parent-invite-message" readonly rows="5">${esc(message)}</textarea></label><p class="span-2 muted-text">코드는 이 창에서만 확인할 수 있습니다. 해당 학부모에게만 전달해 주세요.</p><button type="button" class="btn secondary span-2" data-action="copy-invite">안내문 복사</button></div>`;
+      $('#dialog-submit').textContent = '닫기';
+      $('#editor .dialog-footer [data-action=close-dialog]').hidden = true;
+      dialogSave = async () => ({ quiet: true });
+      return { stayOpen: true };
+    },
+    s.parentKey ? '재발급' : '발급',
+  );
+}
+function revokeFamily(id) {
+  const s = student(id);
+  if (!s?.parentKey || snapshot.mode !== 'cloud') return;
+  openDialog(
+    '학부모 연결 해제',
+    `<p class="span-2">${esc(s.name)} 학생의 기존 코드와 학부모 접속을 해제합니다. 수업 기록은 유지됩니다.</p>`,
+    async () => {
+      const next = { ...s };
+      delete next.parentKey;
+      await change('students', next);
+    },
+    '연결 해제',
+  );
+}
+document.addEventListener(
+  'submit',
+  safe(async (e) => {
+    if (e.target.id !== 'parent-login') return;
+    e.preventDefault();
+    const f = new FormData(e.target);
+    loginError = '';
+    try {
+      await store.loginParent(f.get('phone'), f.get('code'));
+    } catch (err) {
+      loginError = err.message;
+      render();
+    }
+  }),
+);
+
 function routeFromHash() {
   const [page, id, tab, cid] = location.hash.slice(1).split('/');
+  if (snapshot.mode === 'none' && ['parent', 'teacher'].includes(page)) loginRole = page;
   if (page === 'install') openInstaller();
   else if (installer.open) installer.close();
   const previous = route,
@@ -239,21 +327,44 @@ function render() {
   status.hidden = !ready && !labels[snapshot.status];
   status.dataset.state = snapshot.status;
   status.textContent = labels[snapshot.status] || (snapshot.mode === 'cloud' ? '계정에 저장됨' : '기기 저장');
-  $('.masthead').hidden = !ready;
+  $('.masthead').hidden = !ready || snapshot.mode === 'parent';
   $('#main').classList.toggle('gate', !ready);
   if (!ready) {
-    const waiting = snapshot.status === 'loading';
-    $('#main').innerHTML =
-      `<section class="login-panel panel"><img src="/munsayu.avif" alt="문해와 사유" width="800" height="172">
-     ${snapshot.error ? `<p class="callout" role="alert">${esc(snapshot.error)}</p>` : ''}
-     ${waiting ? '<p class="muted-text" role="status">로그인 확인 중</p>' : btn('Google 계정으로 로그인', 'login', 'primary') + (previewOnly ? btn('이 기기에 저장', 'local', 'ghost') : '') + installLink()}</section>`;
+    document.title = '로그인 · 문해와 사유';
+    $('#main').innerHTML = family.login({
+      role: loginRole,
+      loading: snapshot.status === 'loading',
+      error: loginError || snapshot.error,
+      previewOnly,
+      installAction: installLink(),
+    });
+    return;
+  }
+  if (snapshot.mode === 'parent') {
+    document.title = '학부모 · 문해와 사유';
+    $('#main').innerHTML = family.portal({
+      profile: snapshot.profile,
+      tab: familyTab,
+      books,
+      loading: boardStatus === 'loading',
+      error: boardError,
+      installAction: installLink(),
+    });
     return;
   }
   const views = {
     schedule: renderSchedule,
     courses: renderCourses,
     students: () =>
-      records.students({ chosenStudent, chosenCourse, filterCourse, search, studentTab, recordDate }),
+      records.students({
+        chosenStudent,
+        chosenCourse,
+        filterCourse,
+        search,
+        studentTab,
+        recordDate,
+        invite: snapshot.mode === 'cloud' ? family.invite : null,
+      }),
     notices: () =>
       records.posts({
         postKind,
@@ -470,6 +581,12 @@ function openDialog(title, body, onSave, submit = '저장') {
   dialogSave = onSave;
   $('#editor').showModal();
 }
+$('#editor').addEventListener('close', () => {
+  if ($('#editor').open) return;
+  $('#dialog-body').replaceChildren();
+  $('#editor .dialog-footer [data-action=close-dialog]').hidden = false;
+  dialogSave = null;
+});
 function closeDialog() {
   $('#editor').close();
   dialogSave = null;
@@ -521,7 +638,8 @@ function editStudent(id = '', cid = '') {
   };
   openDialog(
     id ? '학생 정보 편집' : '새 학생 등록',
-    field('학생 이름 *', 'name', s.name, 'text', 'required maxlength="60"') +
+    (s.parentKey ? '<p class="muted-text span-2">연락처를 바꾸면 기존 학부모 연결이 해제됩니다.</p>' : '') +
+      field('학생 이름 *', 'name', s.name, 'text', 'required maxlength="60"') +
       field('학년', 'grade', s.grade, 'text', 'placeholder="예: 예비초5" maxlength="40"') +
       field('학부모 성함', 'parentName', s.parentName, 'text', 'maxlength="60"') +
       field('연락처', 'parentPhone', s.parentPhone, 'tel', 'maxlength="30"') +
@@ -543,6 +661,9 @@ function editStudent(id = '', cid = '') {
         grade: f.get('grade').trim(),
         parentName: f.get('parentName').trim(),
         parentPhone: f.get('parentPhone').trim(),
+        ...(s.parentKey && normalizeMobile(s.parentPhone) !== normalizeMobile(f.get('parentPhone'))
+          ? { parentKey: '' }
+          : {}),
         courseIds,
         notes: f.get('notes').trim(),
       });
@@ -753,6 +874,39 @@ document.addEventListener(
     const post = () => (shared ? sharedPosts : data().posts).find((p) => p.id === id);
     const book = () => books.find((row) => row.id === id);
     const actions = {
+      'role-parent': () => {
+        loginRole = 'parent';
+        loginError = '';
+        snapshot.error = '';
+        render();
+      },
+      'role-teacher': () => {
+        loginRole = 'teacher';
+        loginError = '';
+        snapshot.error = '';
+        render();
+      },
+      'parent-issue': () => startIssue(id),
+      'parent-revoke': () => revokeFamily(id),
+      'copy-invite': async () => {
+        const text = $('#parent-invite-message');
+        text.select();
+        try {
+          await navigator.clipboard.writeText(text.value);
+          b.textContent = '복사 완료';
+        } catch {
+          b.textContent = '선택된 안내문을 직접 복사해 주세요.';
+        }
+      },
+      'family-tab': () => selectFamilyTab(id),
+      'family-download': async () => {
+        b.disabled = true;
+        try {
+          await store.familyAttachment(id);
+        } finally {
+          b.disabled = false;
+        }
+      },
       'course-new': () => editCourse(),
       'book-download': async () => {
         b.disabled = true;
@@ -772,7 +926,13 @@ document.addEventListener(
       'install-app': openInstaller,
       login: () => store.login(),
       local: () => store.useLocal(),
-      logout: () => store.logout(),
+      logout: () => {
+        loginRole = '';
+        loginError = '';
+        history.replaceState(null, '', '#schedule');
+        route = 'schedule';
+        return store.logout();
+      },
       account: () => {
         location.hash = '#settings';
       },
@@ -984,9 +1144,10 @@ $('#editor-form').addEventListener(
     $('#dialog-error').hidden = true;
     submit.disabled = true;
     try {
-      await dialogSave?.(new FormData(e.currentTarget));
+      const outcome = await dialogSave?.(new FormData(e.currentTarget));
+      if (outcome?.stayOpen) return;
       closeDialog();
-      toast('저장했습니다.');
+      if (!outcome?.quiet) toast('저장했습니다.');
     } finally {
       submit.disabled = false;
     }
@@ -1002,6 +1163,8 @@ store.subscribe((s) => {
   const enter = s.status === 'ready' && snapshot.status === 'loading';
   if (switched) {
     boardToken++;
+    loginError = '';
+    familyTab = 'records';
     books = [];
     sharedPosts = [];
     boardStatus = '';

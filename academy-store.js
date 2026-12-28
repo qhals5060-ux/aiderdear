@@ -1,3 +1,4 @@
+import { familyKey, familyChanges } from './family-data.js';
 import {
   MAX_FILE_SIZE,
   CHUNK_SIZE,
@@ -153,6 +154,93 @@ const fileRef = (owner, id) => firebase.doc(cloud, 'academyOwners', owner, 'file
 const chunkRef = (owner, id, index) =>
   firebase.doc(cloud, 'academyOwners', owner, 'files', id, 'chunks', String(index).padStart(3, '0'));
 const bookChunk = (id, i) => firebase.doc(cloud, 'academyLibrary', id, 'chunks', String(i).padStart(3, '0'));
+let stopParentWatch = null;
+function stopParent() {
+  if (stopParentWatch) stopParentWatch();
+  stopParentWatch = null;
+  state = { ...state, profile: null };
+}
+const familyDoc = (key) => firebase.doc(cloud, 'familyViews', key);
+const sessionDoc = (id) => firebase.doc(cloud, 'familySessions', id);
+function signedOut(error = '') {
+  stopParent();
+  generation++;
+  revision = 0;
+  loaded = false;
+  set({ status: 'signed-out', mode: 'none', error, user: null, data: createInitialData(), profile: null });
+}
+function checkLibraryAccess() {
+  if (
+    state.mode === 'parent' &&
+    state.profile &&
+    auth?.currentUser?.isAnonymous &&
+    state.user?.uid === auth.currentUser.uid
+  )
+    return;
+  cloudOwner();
+}
+const invalidParent = '휴대폰 번호와 연결 코드를 확인해 주세요. 재발급된 코드는 이전 코드를 대신합니다.';
+async function readFamily(user, key) {
+  stopParent();
+  const token = ++generation;
+  loaded = false;
+  set({ status: 'loading', mode: 'none', user: null, data: createInitialData(), profile: null, error: '' });
+  if (!key) {
+    const session = await firebase.getDocFromServer(sessionDoc(user.uid));
+    assertSession(token);
+    key = session.data()?.key;
+  }
+  if (!key) throw Error(invalidParent);
+  const doc = familyDoc(key);
+  const first = await firebase.getDocFromServer(doc);
+  assertSession(token);
+  if (!first.exists()) throw Error(invalidParent);
+  set({ user: { uid: user.uid }, mode: 'parent', status: 'ready', profile: first.data(), error: '' });
+  const lostAccess = async () => {
+    if (token !== generation) return;
+    signedOut('학부모 연결이 해제되었습니다. 새 연결 코드를 발급받아 주세요.');
+    if (auth?.currentUser?.uid === user.uid) {
+      await firebase.deleteDoc(sessionDoc(user.uid)).catch(() => {});
+      if (auth.currentUser?.uid === user.uid) await firebase.signOut(auth);
+    }
+  };
+  // Only this child's projected document is observed, never a teacher workspace.
+  stopParentWatch = firebase.onSnapshot(
+    doc,
+    (snap) => {
+      if (token !== generation || snap.metadata.fromCache) return;
+      if (!snap.exists()) {
+        lostAccess();
+        return;
+      }
+      set({ profile: snap.data() });
+    },
+    () => lostAccess(),
+  );
+}
+async function startTeacher(user) {
+  stopParent();
+  loaded = false;
+  const token = ++generation;
+  set({ status: 'loading', mode: 'none', user: null, data: createInitialData(), error: '', profile: null });
+  if (!isTeacher(user)) throw Error('Google 이메일로 로그인해 주세요.');
+  const allowed = await firebase.getDocFromServer(firebase.doc(cloud, 'teacherAccess', user.email));
+  assertSession(token);
+  if (!allowed.exists()) throw Error('등록된 강사 이메일만 사용할 수 있습니다.');
+  await readCloud(user);
+}
+async function rejectLogin(err, uid) {
+  if (uid && auth.currentUser && auth.currentUser.uid !== uid) return;
+  const anon = auth.currentUser?.isAnonymous;
+  const error = anon && err?.code?.includes('permission-denied') ? invalidParent : message(err);
+  signedOut(error);
+  if (auth.currentUser && auth.currentUser.uid === uid) {
+    if (anon) await firebase.deleteUser(auth.currentUser).catch(() => {});
+    if (auth.currentUser?.uid === uid) await firebase.signOut(auth);
+  }
+  set({ error });
+}
+
 function cloudOwner() {
   if (!isTeacher(auth?.currentUser) || auth.currentUser.uid !== state.user?.uid || state.mode !== 'cloud')
     throw new Error('Google 계정으로 로그인해 주세요.');
@@ -190,6 +278,11 @@ async function writeCloud(data, fileChanges = [], token) {
     const currentRevision = snapshot.exists() ? snapshot.data().revision : 0;
     if (currentRevision !== expectedRevision)
       throw new Error('다른 창에서 기록이 변경되었습니다. 이 창을 새로고침한 뒤 다시 입력해 주세요.');
+    const previous = snapshot.exists() ? snapshot.data().data : createInitialData();
+    for (const change of familyChanges(owner, previous, data)) {
+      if (change.remove) transaction.delete(familyDoc(change.key));
+      else transaction.set(familyDoc(change.key), change.profile);
+    }
     transaction.set(ref, {
       version: 1,
       revision: currentRevision + 1,
@@ -243,13 +336,13 @@ async function commit(data, fileChanges = []) {
     throw new Error(message(error));
   }
 }
-async function readAttachment(metadata) {
+async function readAttachment(metadata, familyOwner) {
   if (state.mode === 'local') {
     const blob = await localRead('files', metadata.id);
     if (!blob) throw new Error('이 기기에서 원본 파일을 찾을 수 없습니다.');
     return blob;
   }
-  const owner = cloudOwner(),
+  const owner = familyOwner || cloudOwner(),
     count = Math.ceil(metadata.size / CHUNK_SIZE),
     chunks = [];
   for (let i = 0; i < count; i++) {
@@ -287,76 +380,84 @@ export const store = {
     try {
       await loadSDK();
       if (authSubscription) authSubscription();
-      return await new Promise((resolve) => {
-        let first = true;
-        authSubscription = firebase.onAuthStateChanged(auth, async (user) => {
-          if (selectedLocal || loginPending) {
-            if (first) {
-              first = false;
-              resolve();
-            }
-            return;
-          }
-          try {
-            if (user && isTeacher(user)) await readCloud(user);
-            else {
-              generation++;
-              revision = 0;
-              loaded = false;
-              set({
-                data: createInitialData(),
-                mode: 'none',
-                user: null,
-                status: 'signed-out',
-                error: user ? '인증된 Google 계정으로 로그인해 주세요.' : '',
-              });
-              if (user) await firebase.signOut(auth);
-            }
-          } catch {
-          } finally {
-            if (first) {
-              first = false;
-              resolve();
-            }
-          }
-        });
+      authSubscription = firebase.onAuthStateChanged(auth, async (user) => {
+        if (loginPending || selectedLocal) return;
+        if (!user) {
+          signedOut(state.error);
+          return;
+        }
+        if (state.user?.uid === user.uid && state.status === 'ready') return;
+        try {
+          if (user.isAnonymous) await readFamily(user);
+          else await startTeacher(user);
+        } catch (e) {
+          if (auth.currentUser?.uid === user.uid) await rejectLogin(e, user.uid);
+        }
       });
-    } catch (error) {
-      if (!selectedLocal)
-        set({ status: 'signed-out', error: '로그인 서비스를 불러오지 못했습니다. 네트워크를 확인해 주세요.' });
+    } catch (e) {
+      if (!selectedLocal) signedOut('로그인 서비스를 불러오지 못했습니다. 네트워크를 확인해 주세요.');
     }
   },
   async login() {
-    if (queued) throw new Error('저장이 끝난 뒤 로그인해 주세요.');
-    await loadSDK();
-    const provider = new firebase.GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
+    if (queued || loginPending) return;
     loginPending = true;
     try {
-      const result = await firebase.signInWithPopup(auth, provider);
-      if (!isTeacher(result.user)) {
-        await firebase.signOut(auth);
-        throw new Error('Google 계정을 확인해 주세요.');
-      }
+      await loadSDK();
+      const provider = new firebase.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const { user } = await firebase.signInWithPopup(auth, provider);
       selectedLocal = false;
       sessionStorage.removeItem('munhae-sayu-local');
-      await readCloud(result.user);
-    } catch (error) {
-      set({ error: message(error) });
-      throw new Error(message(error));
+      await startTeacher(user);
+    } catch (e) {
+      if (auth) await rejectLogin(e, auth.currentUser?.uid);
+      else signedOut(message(e));
+    } finally {
+      loginPending = false;
+    }
+  },
+  async loginParent(phone, code) {
+    if (queued || loginPending) return;
+    const key = await familyKey(phone, code);
+    if (loginPending) return;
+    loginPending = true;
+    try {
+      set({ status: 'loading', error: '' });
+      await loadSDK();
+      if (auth.currentUser && !auth.currentUser.isAnonymous)
+        throw Error('먼저 강사 계정에서 로그아웃해 주세요.');
+      const { user } = await firebase.signInAnonymously(auth);
+      await firebase.setDoc(sessionDoc(user.uid), { key });
+      await readFamily(user, key);
+    } catch (e) {
+      if (auth) await rejectLogin(e, auth.currentUser?.uid);
+      else signedOut(message(e));
     } finally {
       loginPending = false;
     }
   },
   async logout() {
-    if (queued) throw new Error('저장이 끝난 뒤 로그아웃해 주세요.');
-    if (auth && auth.currentUser) await firebase.signOut(auth);
-    generation++;
-    revision = 0;
-    loaded = false;
+    if (queued) throw Error('저장이 끝난 뒤 로그아웃해 주세요.');
+    const user = auth?.currentUser;
     selectedLocal = false;
     sessionStorage.removeItem('munhae-sayu-local');
-    set({ data: createInitialData(), user: null, mode: 'none', status: 'signed-out', error: '' });
+    signedOut();
+    if (user?.isAnonymous) {
+      await firebase.deleteDoc(sessionDoc(user.uid)).catch(() => {});
+      await firebase.deleteUser(user).catch(() => {});
+    }
+    if (user && auth.currentUser?.uid === user.uid) await firebase.signOut(auth);
+  },
+  async familyAttachment(id) {
+    const token = generation,
+      profile = state.profile;
+    if (state.mode !== 'parent' || !profile || !auth?.currentUser?.isAnonymous)
+      throw Error('학부모 로그인이 필요합니다.');
+    const metadata = profile.attachments.find((file) => file.id === id);
+    if (!metadata || metadata.size > MAX_FILE_SIZE) throw Error('첨삭 파일을 확인해 주세요.');
+    const blob = await readAttachment(metadata, profile.ownerId);
+    assertSession(token);
+    download(blob, metadata.name);
   },
   async useLocal() {
     if (!previewOnly) throw Error('본인 Google 계정으로 로그인해 주세요.');
@@ -432,7 +533,8 @@ export const store = {
   async getBoard(collectionName) {
     if (!['academyLibrary', 'academyNotices'].includes(collectionName)) throw Error('잘못된 게시판입니다.');
     const token = generation;
-    cloudOwner();
+    if (collectionName === 'academyLibrary') checkLibraryAccess();
+    else cloudOwner();
     try {
       const results = await firebase.getDocsFromServer(firebase.collection(cloud, collectionName));
       assertSession(token);
@@ -513,7 +615,7 @@ export const store = {
   },
   async downloadBook(book) {
     const token = generation;
-    cloudOwner();
+    checkLibraryAccess();
     if (
       !book ||
       book.type !== 'application/pdf' ||

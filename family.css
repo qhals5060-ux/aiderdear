@@ -1,0 +1,762 @@
+/* Family pages have their own frame; academy selectors remain unchanged. */
+.family-login,
+.family-portal,
+.family-invite {
+  --family-navy: #202c48;
+  --family-blue: #28558e;
+  --family-ink: #293950;
+  --family-muted: #65738a;
+  --family-rule: #e5eaf1;
+  color: var(--family-ink);
+  font-family: inherit;
+}
+.family-login {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  min-height: calc(100dvh - 90px);
+  padding: 24px 0 42px;
+}
+.family-login-shell {
+  width: min(100%, 430px);
+  padding: 34px;
+  border: 1px solid #e0e7f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 38px #223a5b05;
+}
+.family-login-brand {
+  margin: 2px 0 28px;
+  text-align: center;
+}
+.family-logo {
+  display: block;
+  width: 160px;
+  height: auto;
+  max-width: 100%;
+}
+.family-login-brand .family-logo {
+  width: 220px;
+  margin: 0 auto;
+}
+.family-login-brand p {
+  margin: 15px 0 0;
+  color: var(--family-muted);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+}
+.family-role-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+.family-role {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 129px;
+  padding: 19px 10px 17px;
+  border: 1px solid #e0e6ef;
+  border-radius: 10px;
+  background: #fff;
+  color: #65768f;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.family-role:hover {
+  border-color: #9eb6d4;
+  background: #f8fbff;
+}
+.family-role-selected {
+  border-color: #718eaf;
+  box-shadow: inset 0 0 0 1px #718eaf;
+  background: #f3f7fd;
+  color: var(--family-navy);
+}
+.family-role-icon {
+  display: grid;
+  place-items: center;
+  height: 29px;
+  margin-bottom: 3px;
+  color: #8098b8;
+}
+.family-role-icon svg {
+  width: 25px;
+  height: 25px;
+}
+.family-role strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+.family-role small {
+  font-size: 11px;
+  color: #8a98ac;
+}
+.family-role-hint {
+  margin: 22px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: #95a2b5;
+}
+.family-parent-form,
+.family-teacher-login {
+  display: grid;
+  gap: 15px;
+  margin-top: 23px;
+}
+.family-form-intro {
+  font-size: 12px;
+  color: #8090a5;
+  line-height: 1.8;
+  word-break: keep-all;
+}
+.family-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  color: #657b98;
+}
+.family-field input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #dce4ef;
+  border-radius: 7px;
+  padding: 11px 12px;
+  background: #fff;
+  color: var(--family-navy);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.family-field input::placeholder {
+  color: #acb7c6;
+  font-size: 13px;
+}
+.family-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 37px;
+  border: 1px solid #d6e0ed;
+  border-radius: 7px;
+  padding: 8px 12px;
+  background: #fff;
+  color: var(--family-blue);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.family-button:hover {
+  border-color: #afc1d8;
+  background: #f5f9fe;
+}
+.family-button-primary {
+  border-color: var(--family-navy);
+  background: var(--family-navy);
+  color: #fff;
+}
+.family-button-primary:hover {
+  border-color: #37547b;
+  background: #37547b;
+}
+.family-button-quiet {
+  border-color: transparent;
+  color: #8190a5;
+  background: transparent;
+}
+.family-button-quiet:hover {
+  border-color: transparent;
+  background: #f2f6fc;
+  color: #526f96;
+}
+.family-parent-form > .family-button,
+.family-teacher-login > .family-button {
+  width: 100%;
+  min-height: 43px;
+  font-size: 13px;
+}
+.family-google {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  color: #4e76b6;
+  font-family: Arial, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+}
+.family-button:disabled,
+.family-role:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+.family-install {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.family-login-shell > .family-install {
+  margin-top: 23px;
+  padding-top: 18px;
+  border-top: 1px solid #edf0f5;
+}
+.family-install :is(button, a) {
+  min-height: 31px;
+  padding: 6px 9px;
+  font-size: 11px;
+  color: #7e93af;
+}
+.family-install svg {
+  width: 15px;
+  height: 15px;
+}
+.family-message {
+  margin: 15px 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #edf3fc;
+  color: #7f94b2;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.family-message-error {
+  background: #fff1f2;
+  color: #ad6270;
+}
+.family-portal {
+  width: min(100%, 880px);
+  margin: 0 auto;
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.family-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 48px;
+  margin-bottom: 25px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--family-rule);
+}
+.family-header-brand {
+  min-width: 0;
+}
+.family-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.family-header .family-button {
+  min-height: 31px;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+.family-child {
+  margin-bottom: 22px;
+}
+.family-child-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-bottom: 13px;
+}
+.family-child-heading h1 {
+  margin: 0;
+  color: var(--family-navy);
+  font-size: 24px;
+  letter-spacing: -0.05em;
+  overflow-wrap: anywhere;
+}
+.family-grade {
+  color: #8998af;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.family-courses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.family-course {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 11px;
+  border: 1px solid #e3e9f2;
+  border-radius: 7px;
+  background: #fff;
+  font-size: 12px;
+}
+.family-course strong {
+  color: #5e789c;
+  font-size: 12px;
+  font-weight: 550;
+}
+.family-course span {
+  color: #98a5b8;
+  font-size: 11px;
+}
+.family-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0 0 17px;
+  border-bottom: 1px solid #dce5f1;
+}
+.family-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 3px 12px;
+  border: 0;
+  background: transparent;
+  color: #8a9ab1;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.family-tab-active {
+  color: var(--family-navy);
+  font-weight: 650;
+}
+.family-tab-active::after {
+  content: '';
+  position: absolute;
+  inset: auto 6px -1px;
+  height: 2px;
+  background: #334d73;
+}
+.family-panel {
+  min-width: 0;
+  border: 1px solid #e0e6ef;
+  border-radius: 11px;
+  background: #fff;
+  overflow: hidden;
+}
+.family-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--family-rule);
+}
+.family-panel-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  color: #5b7395;
+  font-weight: 600;
+}
+.family-panel-heading > span {
+  color: #a0adbf;
+  font-size: 11px;
+}
+.family-record,
+.family-feedback,
+.family-loan {
+  min-width: 0;
+  padding: 18px;
+}
+.family-record + .family-record,
+.family-feedback + .family-feedback,
+.family-loan + .family-loan,
+.family-file + .family-file {
+  border-top: 1px solid var(--family-rule);
+}
+.family-item-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  color: #7187a5;
+  font-size: 11px;
+}
+.family-item-heading time {
+  color: #506a8f;
+  font-weight: 550;
+}
+.family-checks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 0;
+}
+.family-checks-score {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.family-checks > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #f7f9fd;
+}
+.family-checks dt {
+  margin: 0 0 5px;
+  color: #9aa8bc;
+  font-size: 10px;
+}
+.family-checks dd {
+  margin: 0;
+  color: #687e9e;
+  font-size: 12px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.family-checks .family-status-good {
+  color: #4e8b78;
+}
+.family-checks .family-status-missing {
+  color: #b07882;
+}
+.family-checks .family-status-late {
+  color: #ad8a50;
+}
+.family-feedback-body {
+  margin: 11px 0 0;
+  color: #607695;
+  font-size: 13px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.family-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px;
+}
+.family-file-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  flex-shrink: 0;
+  color: #9bb0cc;
+}
+.family-file-icon svg {
+  width: 23px;
+  height: 27px;
+}
+.family-file-description {
+  flex: 1;
+  min-width: 0;
+}
+.family-file-description strong {
+  display: block;
+  font-size: 12px;
+  color: #637f9f;
+  font-weight: 550;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.family-file-description > span {
+  display: block;
+  margin-top: 4px;
+  color: #a0adbe;
+  font-size: 10px;
+}
+.family-file > .family-button {
+  flex-shrink: 0;
+  font-size: 11px;
+  min-height: 34px;
+  padding: 6px 10px;
+}
+.family-loan-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 13px;
+}
+.family-loan-heading strong {
+  color: #627d9f;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.family-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #eff4fd;
+  color: #7a96bd;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.family-badge-returned {
+  color: #83a596;
+  background: #f0f7f3;
+}
+.family-loan-dates {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 13px;
+  margin-top: 10px;
+  color: #96a5b9;
+  font-size: 10px;
+}
+.family-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100px;
+  padding: 28px 18px;
+  color: #9aa9bf;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.8;
+}
+.family-invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 13px 16px;
+  margin: 12px 0 16px;
+  border: 1px solid #dce5f0;
+  border-radius: 8px;
+  background: #f7faff;
+}
+.family-invite-copy h3 {
+  margin: 0;
+  color: #5b7498;
+  font-size: 12px;
+  font-weight: 600;
+}
+.family-invite-copy p {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  margin: 5px 0 0;
+  color: #889cb8;
+  font-size: 11px;
+}
+.family-invite-state {
+  color: #9aaac0;
+  font-size: 10px;
+}
+.family-invite-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.family-invite .family-button {
+  min-height: 31px;
+  padding: 5px 9px;
+  font-size: 11px;
+}
+@media (max-width: 670px) {
+  .family-login {
+    min-height: calc(100dvh - 65px);
+    padding: 12px 0 30px;
+  }
+  .family-login-shell {
+    padding: 28px 24px 23px;
+    border-radius: 13px;
+  }
+  .family-login-brand .family-logo {
+    width: 210px;
+  }
+  .family-header {
+    gap: 7px;
+    min-height: 42px;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+  }
+  .family-header .family-logo {
+    width: 142px;
+  }
+  .family-header-actions {
+    gap: 2px;
+  }
+  .family-header .family-button,
+  .family-header .family-install :is(button, a) {
+    font-size: 10px;
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .family-header .family-install svg {
+    width: 13px;
+    height: 13px;
+  }
+  .family-child {
+    margin-bottom: 15px;
+  }
+  .family-child-heading h1 {
+    font-size: 23px;
+  }
+  .family-courses {
+    gap: 6px;
+  }
+  .family-course {
+    padding: 7px 9px;
+    gap: 3px 8px;
+  }
+  .family-course strong {
+    font-size: 11px;
+  }
+  .family-course span {
+    font-size: 10px;
+  }
+  .family-tabs {
+    gap: 0;
+    margin-bottom: 13px;
+  }
+  .family-tab {
+    font-size: 12px;
+    min-height: 40px;
+    padding-inline: 1px;
+  }
+  .family-panel-heading {
+    padding: 12px 14px;
+    min-height: 45px;
+  }
+  .family-panel-heading h2 {
+    font-size: 13px;
+  }
+  .family-panel-heading > span {
+    font-size: 10px;
+  }
+  .family-record,
+  .family-feedback,
+  .family-loan {
+    padding: 15px 14px;
+  }
+  .family-item-heading {
+    font-size: 10px;
+    gap: 4px 10px;
+  }
+  .family-checks {
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .family-checks > div {
+    padding: 9px;
+  }
+  .family-checks dt {
+    font-size: 9px;
+  }
+  .family-checks dd {
+    font-size: 11px;
+  }
+  .family-feedback-body {
+    font-size: 12px;
+    line-height: 1.9;
+  }
+  .family-file {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px 9px;
+    padding: 14px;
+  }
+  .family-file-icon {
+    width: 24px;
+    height: 28px;
+  }
+  .family-file-icon svg {
+    width: 21px;
+    height: 25px;
+  }
+  .family-file-description {
+    min-width: calc(100% - 36px);
+  }
+  .family-file-description strong {
+    font-size: 12px;
+  }
+  .family-file > .family-button {
+    margin-left: 33px;
+    min-height: 35px;
+    padding-inline: 13px;
+  }
+  .family-loan-heading strong {
+    font-size: 12px;
+  }
+  .family-loan-dates {
+    font-size: 9px;
+    gap: 4px 10px;
+  }
+  .family-invite {
+    padding: 12px;
+    gap: 10px 14px;
+  }
+}
+@media (max-width: 380px) {
+  .family-login-shell {
+    padding: 25px 18px 20px;
+  }
+  .family-login-brand .family-logo {
+    width: 193px;
+  }
+  .family-role-list {
+    gap: 9px;
+  }
+  .family-role {
+    padding: 16px 8px;
+    min-height: 120px;
+  }
+  .family-role small {
+    font-size: 10px;
+  }
+  .family-header .family-logo {
+    width: 129px;
+  }
+  .family-tab {
+    font-size: 11px;
+  }
+  .family-checks > div {
+    padding: 8px 7px;
+  }
+  .family-checks dd {
+    font-size: 10px;
+  }
+  .family-invite-actions {
+    margin-left: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .family-role {
+    transition: none;
+  }
+}
+#main.gate {
+  grid-template-columns:minmax(0,1fr);
+  min-height:calc(100dvh - env(safe-area-inset-bottom));
+  padding-block:max(14px,env(safe-area-inset-top)) 14px;
+}
+#main.gate .family-login {
+  width:100%;
+  min-height:0;
+  padding:0;
+}
+.family-login-shell {width:min(100%,396px)}
+.family-login-brand .family-logo{width:205px}
+.family-role{min-height:108px;padding:14px 8px;gap:6px;justify-content:center}
+.family-role-selected .family-role-icon {color:var(--blue)}
+.family-login-brand {margin-bottom:23px}
+.family-install {padding-top:12px;margin-top:16px}
+#main:has(.family-portal){padding-bottom:28px;padding-top:max(15px,env(safe-area-inset-top))}

@@ -1,0 +1,193 @@
+export function familyViews({ esc, icon, btn, empty, prettyDate }) {
+  const logo = () =>
+    '<img class="family-logo" src="/munsayu.avif" alt="문해와 사유" width="800" height="172" fetchpriority="high">';
+  const action = (label, name, style = 'secondary', attrs = '') =>
+    btn(label, name, `family-button family-button-${style}`, `type="button" ${attrs}`);
+  const idAttr = (id) => `data-id="${esc(id)}"`;
+  const items = (value) => (Array.isArray(value) ? value : []);
+  const fullDate = (value) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value).replaceAll('-', '.') : '—';
+  const date = (value) => `<time datetime="${esc(value || '')}">${esc(fullDate(value))}</time>`;
+  const size = (value) => {
+    const bytes = Number(value);
+    if (!Number.isFinite(bytes) || bytes < 0) return '';
+    return bytes < 1024 * 1024
+      ? `${Math.max(1, Math.ceil(bytes / 1024))} KB`
+      : `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  };
+  const blank = (text) => `<div class="family-empty">${esc(text)}</div>`;
+  const message = (loading, error) =>
+    error
+      ? `<p class="family-message family-message-error" role="alert">${esc(error)}</p>`
+      : loading
+        ? '<p class="family-message" role="status">불러오는 중입니다.</p>'
+        : '';
+  const score = (value) => {
+    if (typeof value === 'string' && /^\d{1,3}(?:\.\d{1,2})?\s*\/\s*\d{1,3}$/.test(value)) return value;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value !== 'string' || !/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value.trim())) return null;
+    const number = Number(value.trim());
+    return Number.isFinite(number) ? number : null;
+  };
+  const labels = {
+    attendance: { unmarked: '미확인', present: '출석', absent: '결석', late: '지각', excused: '공결' },
+    homework: { unmarked: '미확인', done: '완료', missing: '미완료' },
+    exam: { unmarked: '미확인', done: '완료', missing: '미완료' },
+  };
+  const statusClass = (value) =>
+    ['present', 'done'].includes(value)
+      ? 'family-status-good'
+      : ['absent', 'missing'].includes(value)
+        ? 'family-status-missing'
+        : value === 'late'
+          ? 'family-status-late'
+          : '';
+
+  function login({ role = '', loading = false, error = '', previewOnly = false, installAction = '' } = {}) {
+    const disabled = loading ? ' disabled aria-disabled="true"' : '';
+    const parent = role === 'parent';
+    const teacher = role === 'teacher';
+    const roleButton = (name, label, caption, symbol, selected) =>
+      `<button type="button" class="family-role${selected ? ' family-role-selected' : ''}" data-action="role-${name}" aria-pressed="${selected}"${disabled}><span class="family-role-icon" aria-hidden="true">${icon(symbol)}</span><strong>${label}</strong><small>${caption}</small></button>`;
+    const teacherForm = `<div class="family-teacher-login"><p class="family-form-intro">등록된 Google 이메일로 로그인하세요.</p>${action('<span class="family-google" aria-hidden="true">G</span>Google 이메일 로그인', 'login', 'google', disabled)}${previewOnly ? action('이 기기에서 미리 보기', 'local', 'quiet', disabled) : ''}</div>`;
+    const parentForm = `<form id="parent-login" class="family-parent-form" aria-label="학부모 로그인" aria-busy="${loading}"><label class="family-field"><span>휴대폰 번호</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" maxlength="30" required${disabled}></label><label class="family-field"><span>개별 연결 코드</span><input name="code" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="강사에게 받은 연결 코드" maxlength="128" required${disabled}></label><button type="submit" class="family-button family-button-primary"${disabled}>${loading ? '확인 중…' : '로그인'}</button></form>`;
+    return `<section class="family-login" aria-label="문해와 사유 로그인"><div class="family-login-shell"><div class="family-login-brand">${logo()}</div><div class="family-role-list" role="group" aria-label="로그인 유형">${roleButton('parent', '학부모', '자녀의 학습 기록', 'users', parent)}${roleButton('teacher', '강사', '수업과 학생 관리', 'book', teacher)}</div>${message(loading && !parent, error)}${parent ? parentForm : teacher ? teacherForm : ''}${installAction ? `<div class="family-install">${installAction}</div>` : ''}</div></section>`;
+  }
+
+  function portal({
+    profile,
+    tab = 'records',
+    books = [],
+    loading = false,
+    error = '',
+    installAction = '',
+  } = {}) {
+    const top = `<header class="family-header"><div class="family-header-brand">${logo()}</div><div class="family-header-actions">${installAction ? `<div class="family-install">${installAction}</div>` : ''}${action('로그아웃', 'logout', 'quiet')}</div></header>`;
+    if (!profile)
+      return `<div class="family-portal">${top}${message(loading, error)}${!loading && !error ? blank('연결된 학생 정보를 확인할 수 없습니다.') : ''}</div>`;
+
+    const courses = items(profile.courses);
+    const records = [...items(profile.records)].sort((a, b) =>
+      String(b.date || '').localeCompare(String(a.date || '')),
+    );
+    const title = (id) => courses.find((c) => c.id === id)?.title || '';
+    const tabs = {
+      records: '학습 기록',
+      feedback: '피드백',
+      attachments: '첨삭',
+      loans: '도서',
+      library: '교재',
+    };
+    const activeTab = Object.hasOwn(tabs, tab) ? tab : 'records';
+    const days = ['일', '월', '화', '수', '목', '금', '토'];
+    const timetable = (c) => {
+      const weekdays = items(c.days)
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+        .map((n) => days[n]);
+      return weekdays.length && c.start && c.end ? `${weekdays.join('·')} ${c.start}–${c.end}` : '시간표 미정';
+    };
+    const child = `<section class="family-child" aria-label="자녀 정보"><div class="family-child-heading"><h1>${esc(profile.studentName || '학생')}</h1>${profile.grade ? `<span class="family-grade">${esc(profile.grade)}</span>` : ''}</div>${courses.length ? `<div class="family-courses" aria-label="수강 강좌">${courses.map((c) => `<div class="family-course"><strong>${esc(c.title)}</strong><span>${esc(timetable(c))}</span></div>`).join('')}</div>` : ''}</section>`;
+    const navigation = `<div class="family-tabs" role="tablist" aria-label="자녀 학습 정보">${Object.entries(
+      tabs,
+    )
+      .map(
+        ([key, label]) =>
+          `<button type="button" class="family-tab${activeTab === key ? ' family-tab-active' : ''}" data-action="family-tab" data-id="${key}" role="tab" aria-selected="${activeTab === key}" aria-controls="family-content">${label}</button>`,
+      )
+      .join('')}</div>`;
+
+    let content;
+    if (activeTab === 'feedback') {
+      const list = records.filter(
+        (r) => r.feedbackSent !== false && typeof r.feedback === 'string' && r.feedback.trim(),
+      );
+      content = panel(
+        '학부모 피드백',
+        list.length,
+        list.length
+          ? `<div class="family-feedback-list">${list.map((r) => `<article class="family-feedback"><div class="family-item-heading">${date(r.date)}<span>${esc(title(r.courseId))}</span></div><p class="family-feedback-body">${esc(r.feedback)}</p></article>`).join('')}</div>`
+          : blank('전달된 피드백이 없습니다.'),
+      );
+    } else if (activeTab === 'attachments') {
+      const list = [...items(profile.attachments)].sort((a, b) =>
+        String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
+      );
+      content = panel(
+        '첨삭 파일',
+        list.length,
+        list.length ? fileList(list, 'family-download') : blank('등록된 첨삭 파일이 없습니다.'),
+      );
+    } else if (activeTab === 'loans') {
+      const list = [...items(profile.loans)].sort(
+        (a, b) =>
+          Number(Boolean(a.returnedAt)) - Number(Boolean(b.returnedAt)) ||
+          String(b.borrowedAt || '').localeCompare(String(a.borrowedAt || '')),
+      );
+      content = panel(
+        '도서 대여',
+        list.length,
+        list.length
+          ? `<div class="family-loans">${list.map((loan) => `<article class="family-loan"><div class="family-loan-heading"><strong>${esc(loan.title)}</strong><span class="family-badge${loan.returnedAt ? ' family-badge-returned' : ''}">${loan.returnedAt ? '반납 완료' : '대여 중'}</span></div><div class="family-loan-dates"><span>대여 ${date(loan.borrowedAt)}</span>${loan.returnedAt ? `<span>반납 ${date(loan.returnedAt)}</span>` : loan.dueAt ? `<span>반납 예정 ${date(loan.dueAt)}</span>` : ''}</div></article>`).join('')}</div>`
+          : blank('도서 대여 기록이 없습니다.'),
+      );
+    } else if (activeTab === 'library') {
+      const list = [...items(books)].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+      content = panel(
+        '학원 교재',
+        list.length,
+        list.length ? fileList(list, 'book-download', true) : blank('등록된 교재가 없습니다.'),
+      );
+    } else {
+      content = panel(
+        '학습 기록',
+        records.length,
+        records.length
+          ? `<div class="family-records">${records
+              .map((r) => {
+                const result = score(r.score);
+                return `<article class="family-record"><div class="family-item-heading">${date(r.date)}<span>${esc(title(r.courseId))}</span></div><dl class="family-checks${result !== null ? ' family-checks-score' : ''}">${[
+                  ['attendance', '출석'],
+                  ['homework', '과제'],
+                  ['exam', '시험'],
+                ]
+                  .map(
+                    ([key, label]) =>
+                      `<div><dt>${label}</dt><dd class="${statusClass(r[key])}">${esc(labels[key][r[key]] || '미확인')}</dd></div>`,
+                  )
+                  .join(
+                    '',
+                  )}${result !== null ? `<div><dt>점수</dt><dd>${esc(result)}</dd></div>` : ''}</dl></article>`;
+              })
+              .join('')}</div>`
+          : blank('학습 기록이 없습니다.'),
+      );
+    }
+    return `<div class="family-portal">${top}${child}${navigation}${message(loading, error)}<div id="family-content" class="family-content" role="tabpanel" aria-label="${tabs[activeTab]}">${content}</div></div>`;
+  }
+
+  function panel(title, length, content) {
+    return `<section class="family-panel"><div class="family-panel-heading"><h2>${title}</h2><span>${length}건</span></div>${content}</section>`;
+  }
+
+  function fileList(list, downloadAction, library = false) {
+    return `<div class="family-files">${list
+      .map((file) => {
+        const name = String(file.name || '파일');
+        const display = library ? name.replace(/\.pdf$/i, '').replace(/_+/g, ' · ') : name;
+        const info = [size(file.size), fullDate(String(file.createdAt || '').slice(0, 10))].filter(
+          (value) => value && value !== '—',
+        );
+        return `<article class="family-file"><span class="family-file-icon" aria-hidden="true">${icon('file')}</span><div class="family-file-description"><strong title="${esc(name)}">${esc(display)}</strong>${info.length ? `<span>${info.map(esc).join(' · ')}</span>` : ''}</div>${action('내려받기', downloadAction, 'secondary', idAttr(file.id))}</article>`;
+      })
+      .join('')}</div>`;
+  }
+
+  function invite(s) {
+    if (!s) return '';
+    const active = Boolean(s.parentKey);
+    const phone = String(s.parentPhone || '').trim();
+    return `<section class="family-invite" aria-label="학부모 연결 관리"><div class="family-invite-copy"><h3>학부모 연결</h3><p>${esc(phone || '연락처 미등록')}<span class="family-invite-state">${active ? '코드 발급됨' : '미발급'}</span></p></div><div class="family-invite-actions">${action(active ? '재발급' : '발급', 'parent-issue', 'secondary', idAttr(s.id))}${active ? action('연결 해제', 'parent-revoke', 'quiet', idAttr(s.id)) : ''}</div></section>`;
+  }
+
+  return { login, portal, invite };
+}
