@@ -30,6 +30,12 @@ export function familyProjection(ownerId, s, data) {
   const records = data.records
     .filter(own)
     .map((r) => {
+      const priorFeedback = (r.priorFeedback || [])
+        .filter((m) => m.feedbackSent === true && m.feedback)
+        .map((m) => ({
+          feedback: m.feedback,
+          ...(m.feedbackSentDate ? { feedbackSentDate: m.feedbackSentDate } : {}),
+        }));
       const score = String(r.examScore ?? '').trim();
       return {
         date: r.date,
@@ -38,6 +44,8 @@ export function familyProjection(ownerId, s, data) {
         homework: r.homework,
         exam: r.exam,
         feedback: r.feedbackSent ? r.feedback || '' : '',
+        ...(r.feedbackSent && r.feedbackSentDate ? { feedbackSentDate: r.feedbackSentDate } : {}),
+        ...(priorFeedback.length ? { priorFeedback } : {}),
         score: /^\d{1,3}(?:\.\d{1,2})?(?:\s*\/\s*\d{1,3})?$/.test(score) ? score : '',
       };
     })
@@ -47,16 +55,15 @@ export function familyProjection(ownerId, s, data) {
         r.homework !== 'unmarked' ||
         r.exam !== 'unmarked' ||
         r.feedback ||
+        r.priorFeedback?.length ||
         r.score,
     );
-  const loans = data.loans
-    .filter(own)
-    .map((l) => ({
-      title: l.title,
-      borrowedAt: l.borrowedAt,
-      dueAt: l.dueAt || '',
-      returnedAt: l.returnedAt || '',
-    }));
+  const loans = data.loans.filter(own).map((l) => ({
+    title: l.title,
+    borrowedAt: l.borrowedAt,
+    dueAt: l.dueAt || '',
+    returnedAt: l.returnedAt || '',
+  }));
   const attachments = data.attachments
     .filter(own)
     .map(({ id, name, type, size, createdAt }) => ({ id, name, type, size, createdAt }));

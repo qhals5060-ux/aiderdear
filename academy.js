@@ -1,4 +1,4 @@
-import { endOfClass } from './academy-domain.js';
+import { endOfClass, feedbackTarget } from './academy-domain.js';
 import { familyViews } from './family.js';
 import { normalizeMobile, newFamilyCode, familyKey } from './family-data.js';
 import { makeRecords } from './records.js';
@@ -755,6 +755,7 @@ async function composeFeedback(studentId = '', courseId = '') {
       };
       const next = { ...base, feedback: feedback.trim(), feedbackSent: false };
       delete next.feedbackChatDate;
+      delete next.feedbackSentDate;
       await change('records', next);
     },
     toast,
@@ -762,7 +763,25 @@ async function composeFeedback(studentId = '', courseId = '') {
 }
 
 function editFeedback(id = '', sid = '') {
-  const old = data().records.find((r) => r.id === id);
+  const target = id ? feedbackTarget(data().records, id) : null;
+  const old = target?.row;
+  if (old?.priorFeedback?.length) {
+    const { entry, withChanges } = target;
+    return openDialog(
+      '학부모 피드백',
+      `<p class="field full">${esc(course(old.courseId)?.title)} · ${esc(old.date)}</p>` +
+        area('피드백 *', 'feedback', entry.feedback, 'required maxlength="20000"'),
+      async (f) => {
+        const feedback = f.get('feedback').trim();
+        if (!feedback) throw Error('피드백 내용을 입력해 주세요.');
+        if (feedback !== entry.feedback)
+          await change(
+            'records',
+            withChanges({ feedback, feedbackSent: false, feedbackSentDate: '', feedbackChatDate: '' }),
+          );
+      },
+    );
+  }
   const s = student(old?.studentId || sid);
   const r = old || {
     id: uid(),
@@ -795,12 +814,15 @@ function editFeedback(id = '', sid = '') {
       const base = existing || r;
       const feedback = f.get('feedback').trim();
       if (!feedback) throw new Error('피드백 내용을 입력해 주세요.');
+      if (old && existing?.id === old.id && old.feedback === feedback) return;
       await change('records', {
         ...base,
         date: f.get('date'),
         courseId: f.get('courseId'),
         feedback,
         feedbackSent: false,
+        feedbackSentDate: '',
+        feedbackChatDate: '',
       });
     },
   );
@@ -1077,14 +1099,14 @@ document.addEventListener(
       'feedback-new': () => editFeedback('', id),
       'feedback-edit': () => editFeedback(id),
       'feedback-copy': () => {
-        const r = data().records.find((x) => x.id === id);
+        const { row: r, entry } = feedbackTarget(data().records, id);
         return copy(
-          `[문해와 사유] ${student(r.studentId)?.name} 학생\n${r.date} · ${course(r.courseId)?.title}\n\n${r.feedback}`,
+          `[문해와 사유] ${student(r.studentId)?.name} 학생\n${r.date} · ${course(r.courseId)?.title}\n\n${entry.feedback}`,
         );
       },
       'feedback-sent': async () => {
-        const r = data().records.find((x) => x.id === id);
-        await change('records', { ...r, feedbackSent: !r.feedbackSent });
+        const { entry, withChanges } = feedbackTarget(data().records, id);
+        await change('records', withChanges({ feedbackSent: !entry.feedbackSent }));
       },
       'attachment-open': () => store.openAttachment(id),
       'attachment-delete': () => confirmDelete('이 첨삭 파일을', () => store.removeAttachment(id)),

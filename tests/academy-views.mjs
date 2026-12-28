@@ -246,6 +246,27 @@ test('feedback, file metadata and book statuses stay scoped to their student and
   assert.doesNotMatch(loans, /다른 학생 도서/);
 });
 
+test('two messages for one lesson have separate text and dates but a single attendance row', () => {
+  const { state, view } = fixture();
+  const lesson = state.records[1];
+  lesson.feedback = '추가로 보낸 글';
+  lesson.feedbackSent = true;
+  lesson.feedbackSentDate = '2026-12-30';
+  lesson.priorFeedback = [
+    { feedback: '첫 안내 <예시>', feedbackSent: true, feedbackChatDate: '2026-12-29' },
+  ];
+  state.records[2].priorFeedback = [{ feedback: '다른 반의 첫 안내', feedbackSent: true }];
+  const feedback = detail(view, 'feedback');
+  assert.equal(feedback.match(/추가로 보낸 글/g)?.length, 1);
+  assert.equal(feedback.match(/첫 안내 &lt;예시&gt;/g)?.length, 1);
+  assert.doesNotMatch(feedback, /<예시>|다른 반의 첫 안내|다른 학생 피드백/);
+  assert.match(feedback, /발송일[^]*?2026[-.]12[-.]30/);
+  assert.match(feedback, /카톡 기록[^]*?2026[-.]12[-.]29/);
+  const history = detail(view, 'learning');
+  assert.equal(history.match(/<td>2026-12-28<\/td>/g)?.length, 1);
+  assert.equal(history.match(/<td>출석<\/td>/g)?.length, 1);
+});
+
 test('student and course navigation encode unsafe IDs independently of text escaping', () => {
   const { state, view } = fixture();
   state.students[0].id = 's/"<1';

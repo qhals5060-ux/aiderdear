@@ -1,3 +1,5 @@
+import { feedbackItems } from './academy-domain.js';
+
 export function makeRecords(ctx) {
   const {
     esc,
@@ -54,9 +56,9 @@ export function makeRecords(ctx) {
         list.length
           ? `<div class="table-scroll"><table class="data-table student-table"><thead><tr><th scope="col">학생</th><th scope="col">수강 강좌</th><th scope="col">피드백</th><th scope="col">도서</th><th scope="col">첨삭</th></tr></thead><tbody>${list
               .map((s) => {
-                const feedbacks = data()
-                  .records.filter((r) => r.studentId === s.id && r.feedback)
-                  .sort((a, b) => b.date.localeCompare(a.date));
+                const feedbacks = feedbackItems(data().records.filter((r) => r.studentId === s.id)).sort(
+                  (a, b) => b.date.localeCompare(a.date),
+                );
                 const pending = feedbacks.filter((r) => !r.feedbackSent).length;
                 const loans = data().loans.filter((l) => l.studentId === s.id && !l.returnedAt).length;
                 const files = data().attachments.filter((a) => a.studentId === s.id).length;
@@ -136,9 +138,9 @@ export function makeRecords(ctx) {
   }
 
   function feedbackView(s, records) {
-    const list = records.filter((r) => r.feedback);
+    const list = feedbackItems(records);
     const fullDate = (value) => String(value || '').replaceAll('-', '.');
-    return `<section class="panel"><div class="panel-header"><h2>학부모 피드백 ${count(list.length)}</h2>${'<div class="header-actions">' + btn('직접 작성', 'feedback-new', 'secondary', attrs(s.id)) + btn('피드백 자동 완성', 'compose-feedback', 'primary', attrs(s.id)) + '</div>'}</div>${list.length ? `<div class="feedback-list">${list.map((r) => `<article class="feedback-item"><div class="post-meta"><span class="feedback-course-date">수업일 <time datetime="${esc(r.date)}">${esc(fullDate(r.date))}</time></span>${r.feedbackChatDate && r.feedbackChatDate !== r.date ? `<span class="feedback-chat-date">카톡 기록 <time datetime="${esc(r.feedbackChatDate)}">${esc(fullDate(r.feedbackChatDate))}</time></span>` : ''}<span>${esc(course(r.courseId)?.title || '')}</span><span class="badge ${r.feedbackSent ? 'green' : 'amber'}">${r.feedbackSent ? '전달 완료' : '전달 전'}</span></div><p class="feedback-content">${esc(r.feedback)}</p><div class="post-actions">${btn('내용 복사', 'feedback-copy', 'secondary small', attrs(r.id))}${btn('수정', 'feedback-edit', 'ghost small', attrs(r.id))}${btn(r.feedbackSent ? '전달 취소' : '전달 완료', 'feedback-sent', 'ghost small', attrs(r.id))}</div></article>`).join('')}</div>` : empty('작성한 피드백이 없습니다.')}</section>`;
+    return `<section class="panel"><div class="panel-header"><h2>학부모 피드백 ${count(list.length)}</h2>${'<div class="header-actions">' + btn('직접 작성', 'feedback-new', 'secondary', attrs(s.id)) + btn('피드백 자동 완성', 'compose-feedback', 'primary', attrs(s.id)) + '</div>'}</div>${list.length ? `<div class="feedback-list">${list.map((r) => `<article class="feedback-item"><div class="post-meta"><span class="feedback-course-date">수업일 <time datetime="${esc(r.date)}">${esc(fullDate(r.date))}</time></span>${r.feedbackSentDate ? `<span class="feedback-chat-date">발송일 <time datetime="${esc(r.feedbackSentDate)}">${esc(fullDate(r.feedbackSentDate))}</time></span>` : r.feedbackChatDate && r.feedbackChatDate !== r.date ? `<span class="feedback-chat-date">카톡 기록 <time datetime="${esc(r.feedbackChatDate)}">${esc(fullDate(r.feedbackChatDate))}</time></span>` : ''}<span>${esc(course(r.courseId)?.title || '')}</span><span class="badge ${r.feedbackSent ? 'green' : 'amber'}">${r.feedbackSent ? '전달 완료' : '전달 전'}</span></div><p class="feedback-content">${esc(r.feedback)}</p><div class="post-actions">${btn('내용 복사', 'feedback-copy', 'secondary small', attrs(r.id))}${btn('수정', 'feedback-edit', 'ghost small', attrs(r.id))}${btn(r.feedbackSent ? '전달 취소' : '전달 완료', 'feedback-sent', 'ghost small', attrs(r.id))}</div></article>`).join('')}</div>` : empty('작성한 피드백이 없습니다.')}</section>`;
   }
 
   function attachmentView(s) {

@@ -84,6 +84,41 @@ function rows(data, key, max) {
   }
   return ids;
 }
+
+/** Keep multiple messages under one lesson without duplicating attendance.
+ * The colon suffix is only for UI actions. Persisted row IDs never contain colons.
+ */
+export function feedbackItems(lessons) {
+  return lessons
+    .flatMap((row) => [
+      row,
+      ...(row.priorFeedback || []).map((m, i) => ({
+        id: `${row.id}:${i}`,
+        studentId: row.studentId,
+        courseId: row.courseId,
+        date: row.date,
+        feedback: m.feedback,
+        feedbackSent: m.feedbackSent,
+        feedbackChatDate: m.feedbackChatDate,
+        feedbackSentDate: m.feedbackSentDate,
+      })),
+    ])
+    .filter((row) => row.feedback);
+}
+export function feedbackTarget(records, id) {
+  const [key, index] = id.split(':');
+  const row = records.find((r) => r.id === key);
+  const entry = index === undefined ? row : row?.priorFeedback?.[index];
+  if (!row || !entry) fail('피드백을 찾을 수 없습니다.');
+  return {
+    row,
+    entry,
+    withChanges(patch) {
+      if (entry === row) return { ...row, ...patch };
+      return { ...row, priorFeedback: row.priorFeedback.map((m) => (m === entry ? { ...m, ...patch } : m)) };
+    },
+  };
+}
 export function validateData(input) {
   if (
     !input ||
@@ -138,9 +173,14 @@ export function validateData(input) {
     option(row.homework, ['unmarked', 'done', 'missing'], '과제');
     option(row.exam, ['unmarked', 'done', 'missing'], '시험');
     text(String(row.examScore ?? ''), '시험 점수', 100);
-    text(row.feedback || '', '피드백', 20000);
-    if (row.feedbackChatDate) date(row.feedbackChatDate, '카톡 기록일', true);
-    if (typeof row.feedbackSent !== 'boolean') fail('피드백 전달 여부를 확인해 주세요.');
+    if (row.priorFeedback !== undefined && !Array.isArray(row.priorFeedback))
+      fail('이전 피드백을 확인해 주세요.');
+    for (const m of [row, ...(row.priorFeedback || [])]) {
+      if (!m || typeof m.feedbackSent !== 'boolean') fail('피드백 전달 여부를 확인해 주세요.');
+      text(m.feedback || '', '피드백', 20000, m !== row);
+      if (m.feedbackChatDate) date(m.feedbackChatDate, '카톡 기록일', true);
+      if (m.feedbackSentDate) date(m.feedbackSentDate, '발송일', true);
+    }
     const key = `${row.studentId}/${row.courseId}/${row.date}`;
     if (recordKeys.has(key)) fail('동일한 날짜·학생·강좌의 수업 기록이 중복됩니다.');
     recordKeys.add(key);

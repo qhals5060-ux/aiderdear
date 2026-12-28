@@ -123,3 +123,38 @@ test('family portal has no private routes or edit controls and displays only del
   }
   assert.doesNotMatch(ui.invite(data.students[0]), /a{64}/);
 });
+
+test('two sent messages from one lesson reach the family without a second attendance row or private fields', () => {
+  const data = setup();
+  data.records[0].feedbackSentDate = '2026-12-14';
+  data.records[0].priorFeedback = [
+    { feedback: '첫 번째 전달문', feedbackSent: true, feedbackChatDate: '2026-12-13', notes: '강사 비공개' },
+    { feedback: '보류한 초안', feedbackSent: false, staffMemo: '내부용' },
+  ];
+  data.records[3].priorFeedback = [{ feedback: '다른 반 전달문', feedbackSent: true }];
+  const profile = familyProjection('teacher', data.students[0], data);
+  assert.doesNotMatch(JSON.stringify(profile), /비공개|내부용|초안|다른 반 전달문|staffMemo|notes/);
+  assert.equal(profile.records.filter((r) => r.date === '2026-12-12').length, 1);
+  const html = ui.portal({ profile, tab: 'feedback' });
+  assert.equal(html.match(/첫 번째 전달문/g)?.length, 1);
+  assert.equal(html.match(/전달한 내용/g)?.length, 1);
+  const changed = structuredClone(data);
+  changed.records[0].priorFeedback[1].feedback = '수정 중인 초안';
+  assert.deepEqual(familyChanges('teacher', data, changed), []);
+});
+
+test('a sent earlier message survives a newer draft even if the lesson has no other public records', () => {
+  const data = setup();
+  const changed = structuredClone(data);
+  changed.records[2].priorFeedback = [
+    { feedback: '이미 전달한 문구', feedbackSent: true, feedbackSentDate: '2026-12-27' },
+  ];
+  const changes = familyChanges('teacher', data, changed);
+  assert.equal(changes.length, 1);
+  const { profile } = changes[0];
+  assert.doesNotMatch(JSON.stringify(profile), /초안|비공개|옆 반/);
+  assert.match(ui.portal({ profile, tab: 'feedback' }), /이미 전달한 문구/);
+  changed.records[2].priorFeedback[0].feedbackSent = false;
+  const revoked = familyProjection('teacher', changed.students[0], changed);
+  assert.doesNotMatch(JSON.stringify(revoked), /이미 전달한 문구|초안/);
+});

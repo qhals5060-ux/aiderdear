@@ -1,3 +1,4 @@
+import { feedbackItems } from './academy-domain.js';
 export function familyViews({ esc, icon, btn, empty, prettyDate }) {
   const logo = () =>
     '<img class="family-logo" src="/munsayu.avif" alt="문해와 사유" width="800" height="172" fetchpriority="high">';
@@ -98,14 +99,14 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
 
     let content;
     if (activeTab === 'feedback') {
-      const list = records.filter(
+      const list = feedbackItems(records).filter(
         (r) => r.feedbackSent !== false && typeof r.feedback === 'string' && r.feedback.trim(),
       );
       content = panel(
         '학부모 피드백',
         list.length,
         list.length
-          ? `<div class="family-feedback-list">${list.map((r) => `<article class="family-feedback"><div class="family-item-heading">${date(r.date)}<span>${esc(title(r.courseId))}</span></div><p class="family-feedback-body">${esc(r.feedback)}</p></article>`).join('')}</div>`
+          ? `<div class="family-feedback-list">${list.map((r) => `<article class="family-feedback"><div class="family-item-heading">${date(r.date)}${r.feedbackSentDate && r.feedbackSentDate !== r.date ? `<span>발송일 ${date(r.feedbackSentDate)}</span>` : ''}<span>${esc(title(r.courseId))}</span></div><p class="family-feedback-body">${esc(r.feedback)}</p></article>`).join('')}</div>`
           : blank('전달된 피드백이 없습니다.'),
       );
     } else if (activeTab === 'attachments') {
