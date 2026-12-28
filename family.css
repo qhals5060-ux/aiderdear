@@ -463,11 +463,9 @@ html:has(.family-login, .family-portal) {
   color: var(--family-navy);
   font-variant-numeric: tabular-nums;
 }
-.family-attendance [data-status] { --tone: #53657b; --tint: #e7ecf2; }
 .family-attendance [data-status="present"] { --tone: var(--fa-accent); --tint: #e0f5ef; }
 .family-attendance [data-status="late"] { --tone: #915800; --tint: #fff2d7; }
 .family-attendance [data-status="absent"] { --tone: #ab364c; --tint: #ffebef; }
-.family-attendance [data-status="excused"] { --tone: #385d9f; --tint: #eaf0ff; }
 .family-attendance [data-status="multiple"] { --tone: var(--family-navy); --tint: #e0e7f8; }
 .fa-controls {
   display: flex;
@@ -512,13 +510,14 @@ html:has(.family-login, .family-portal) {
 .fa-overview { grid-column: 1 / -1; }
 .fa-overview dl {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-top: 14px;
 }
 .fa-overview dl > div {
   display: grid;
   gap: 4px;
+  text-align: center;
   padding: 12px 16px;
   border: 1px solid var(--family-rule);
   border-radius: 12px;
@@ -606,7 +605,7 @@ html:has(.family-login, .family-portal) {
   .fa-results { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .fa-results .family-panel { padding: 14px; }
   .fa-overview dl { gap: 5px; margin-top: 11px; }
-  .fa-overview dl > div { padding: 9px 0; text-align: center; border-radius: 9px; }
+  .fa-overview dl > div { padding: 9px 0; border-radius: 9px; }
   .fa-overview dd { font-size: 22px; }
   .fa-overview dt { font-size: 12px; }
   .fa-calendar time { min-height: 42px; }

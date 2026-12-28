@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRecords } from '../records.js';
+import { attendanceLabels } from '../academy-domain.js';
 
 // Pure renderer fixtures: no browser, network, Firebase or real student data.
 const esc = (value) =>
@@ -8,13 +9,6 @@ const esc = (value) =>
     /[&<>"']/g,
     (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
   );
-const attendanceLabels = {
-  unmarked: '미확인',
-  present: '출석',
-  absent: '결석',
-  late: '지각',
-  excused: '인정 결석',
-};
 const taskLabels = { unmarked: '미확인', done: '완료', missing: '미완료' };
 function fixture() {
   const state = {
@@ -211,6 +205,7 @@ test('student index reports linked feedback/files/loans and filters by course an
 });
 
 test('student learning view selects the requested date and keeps other student records private', () => {
+  assert.deepEqual(attendanceLabels,{present:'출석',late:'지각',absent:'결석'});
   const { view } = fixture();
   const html = detail(view, 'learning');
   assert.match(html, /data-field="attendance"><option selected value="present">출석/);

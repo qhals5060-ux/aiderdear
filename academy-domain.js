@@ -6,6 +6,7 @@ export const MAX_ATTACHMENT_BYTES = 80 * 1024 * 1024;
 export const MAX_METADATA_BYTES = 650 * 1024;
 export const CHUNK_SIZE = 384 * 1024;
 export const DATA_KEYS = ['courses', 'students', 'records', 'loans', 'events', 'posts', 'attachments'];
+export const attendanceLabels = Object.freeze({ present: '출석', late: '지각', absent: '결석' });
 export const uid = () => globalThis.crypto.randomUUID();
 export const clone = (value) => JSON.parse(JSON.stringify(value));
 export function createInitialData(courseTitles = []) {
@@ -208,7 +209,8 @@ export function validateData(input) {
     student(row.studentId);
     course(row.courseId, true);
     date(row.date, '수업일', true);
-    option(row.attendance, ['unmarked', 'present', 'absent', 'late', 'excused'], '출결');
+    // Keep legacy excused records readable without counting them as absences.
+    option(row.attendance, ['unmarked', 'excused', ...Object.keys(attendanceLabels)], '출결');
     option(row.homework, ['unmarked', 'done', 'missing'], '과제');
     option(row.exam, ['unmarked', 'done', 'missing'], '시험');
     text(String(row.examScore ?? ''), '시험 점수', 100);

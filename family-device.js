@@ -2,8 +2,6 @@ import { normalizeMobile } from './family-data.js';
 
 // One local enrollment for each mobile number. Never store contact numbers,
 // invitation codes, profile data or an unwrapped Firestore link in this database.
-const dbName = 'munsayu-family-devices';
-const storeName = 'bindings';
 const encoder = new TextEncoder();
 const validLink = /^[0-9a-f]{64}$/;
 const phoneData = (phone) => {
@@ -12,7 +10,7 @@ const phoneData = (phone) => {
   return encoder.encode('family-device-v1:' + number);
 };
 
-function access(mode, operation) {
+function access(mode, operation, dbName = 'munsayu-family-devices', storeName = 'bindings') {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName, 1);
     open.onupgradeneeded = () => open.result.createObjectStore(storeName, {keyPath:'id'});
@@ -64,4 +62,53 @@ export async function rememberDevice(phone,link) {
 }
 
 export const forgetDevice = id => access('readwrite',s=>s.delete(id));
-export const clearDevices = () => access('readwrite',s=>s.clear());
+
+// Parking preferences do not enroll this browser for login. Only an authenticated
+// family link can locate and open its record. Neither derived key nor link is stored.
+const plates = (mode, operation) => access(mode, operation, 'munsayu-family-parking', 'plates');
+const validPlate = /^(?:[가-힣]{2})?[0-9]{2,3}[가-힣][0-9]{4}$/;
+async function plateDigest(familyKey, purpose) {
+  if (typeof familyKey !== 'string' || !validLink.test(familyKey)) throw Error('연결 상태를 확인해 주세요.');
+  return crypto.subtle.digest('SHA-256', encoder.encode('munsayu-parking-v1:' + purpose + ':' + familyKey));
+}
+async function plateKey(familyKey) {
+  return crypto.subtle.importKey('raw', await plateDigest(familyKey, 'key'), 'AES-GCM', false, ['encrypt','decrypt']);
+}
+
+// A later revocation or device reset must also remove an in-flight save.
+let pendingPlateWrite = Promise.resolve();
+function updatePlates(operation) {
+  const write = pendingPlateWrite.then(operation);
+  pendingPlateWrite = write.catch(() => {});
+  return write;
+}
+
+export async function readParkingPlate(familyKey) {
+  try {
+    await pendingPlateWrite;
+    const id = await plateDigest(familyKey, 'id');
+    const row = await plates('readonly', s => s.get(id));
+    if (!row) return '';
+    const bytes = await crypto.subtle.decrypt({name:'AES-GCM', iv:row.iv}, await plateKey(familyKey), row.sealed);
+    const plate = new TextDecoder().decode(bytes);
+    return validPlate.test(plate) ? plate : '';
+  } catch { return ''; }
+}
+
+export async function saveParkingPlate(familyKey, plate) {
+  if (typeof plate !== 'string' || (plate !== '' && !validPlate.test(plate))) throw Error('차량번호를 확인해 주세요.');
+  return updatePlates(async () => {
+    const id = await plateDigest(familyKey, 'id');
+    if (plate === '') return plates('readwrite', s => s.delete(id));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const sealed = await crypto.subtle.encrypt({name:'AES-GCM', iv}, await plateKey(familyKey), encoder.encode(plate));
+    await plates('readwrite', s => s.put({id, iv, sealed}));
+  });
+}
+
+export async function clearDevices() {
+  await Promise.all([
+    access('readwrite', s => s.clear()),
+    updatePlates(() => plates('readwrite', s => s.clear())),
+  ]);
+}

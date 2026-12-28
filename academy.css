@@ -978,22 +978,44 @@ input.search {
   min-width: 90px;
   color: #59687e;
 }
-.record-select.present,
 .record-select.done {
   color: var(--green);
   border-color: #beddd5;
   background-color: #f1faf8;
 }
-.record-select.absent,
 .record-select.missing {
   color: var(--red);
   border-color: #ebcbcb;
   background-color: #fff6f7;
 }
-.record-select.late {
-  color: #995320;
-  background-color: #fff8ee;
-  border-color: #f1ddc6;
+.attendance-pick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(39px, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #f2f5fa;
+  border: 1px solid #e1e7f0;
+}
+.check-grid .attendance-pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.attendance-pick button {
+  padding: 0 4px;
+  min-height: 30px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #52647d;
+  white-space: nowrap;
+}
+.attendance-pick button:hover { background: #e4ebf7; }
+.attendance-pick button[aria-pressed="true"] { color: white; background: #167261; }
+.attendance-pick [data-status="late"][aria-pressed="true"] { background: #995710; }
+.attendance-pick [data-status="absent"][aria-pressed="true"] { background: #af3b52; }
+@media (max-width: 670px) {
+  .attendance-pick button { min-height: 36px; }
+  .check-grid > :is(.check-card:first-child, .check-card:last-child) { grid-column: 1 / -1; }
 }
 .file-name {
   max-width: 400px;
@@ -1912,11 +1934,12 @@ label.checkbox-group.span-2 input[type='checkbox'] {
   }
 
   .roster .data-table tbody tr {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 8px;
     row-gap: 10px;
   }
-  .roster .data-table td:first-child {
+  .roster .data-table td:first-child,
+  .roster .data-table td:nth-child(2) {
     grid-column: 1 / -1;
   }
   .roster .data-table td:nth-child(2)::before {

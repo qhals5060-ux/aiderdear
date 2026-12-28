@@ -1,4 +1,4 @@
-import { hasDevices, deviceLogin, rememberDevice, forgetDevice, clearDevices } from './family-device.js';
+import { hasDevices, deviceLogin, rememberDevice, forgetDevice, clearDevices, saveParkingPlate } from './family-device.js';
 import { borrowTitles as publicTitles, staffData, validateStaff, loanDelta, catalogSnapshot, catalogFields, changeCounts, replaceBooks } from './shared-data.js';
 import { lessonForStaff, publishLesson } from './staff-lessons.js';
 import { privateVault } from './vault-store.js';
@@ -8,7 +8,7 @@ import { entryProof, newGate } from './staff-key.js';
 import { familyKey, familyChanges } from './family-data.js';
 import { readStaffPublication, staffReportChanges } from './monthly-data.js';
 import { parkingRequest } from './inbox-data.js';
-import { buildMessage, checkBookRequest, resolveInbox, validInboxId, teacherContact } from './communication.js';
+import { buildMessage, checkBookRequest, resolveInbox, validInboxId, teacherContact, staffContact } from './communication.js';
 import {
   MAX_FILE_SIZE,
   CHUNK_SIZE,
@@ -252,6 +252,7 @@ async function readFamily(user, key, enrollment = null) {
   const lostAccess = async () => {
     if (token !== generation) return;
     signedOut('학부모 연결이 해제되었습니다. 새 연결 코드를 발급받아 주세요.');
+    await saveParkingPlate(key, '').catch(()=>{});
     if (rememberedId) {
       await forgetDevice(rememberedId).catch(()=>{});
       set({parentSaved:await hasDevices()});
@@ -549,12 +550,26 @@ function watchContacts(callback, onError) {
     callback(snapshot.docs.flatMap((doc) => {
       const item = doc.data();
       if (item.id !== doc.id || (!staff && item.teacherEmail !== email)) return [];
-      return [{ id: doc.id, body: item.body, teacherEmail: item.teacherEmail,
-        createdAt: item.createdAt.toDate().toISOString(), outgoing: staff }];
+      return [{ id: doc.id, body: item.body, teacherEmail: item.teacherEmail, replyTo: item.replyTo || '',
+        createdAt: item.createdAt.toDate().toISOString(), outgoing: staff !== (item.sender === 'teacher') }];
     }));
   }, onError);
 }
-function sendTeacherContact(teacherId, body, expectedEmail) {
+function writeContact(batch, {contact, job}) {
+  batch.set(firebase.doc(cloud, 'academyContacts', contact.id), contact);
+  batch.set(firebase.doc(cloud, 'pushJobs', job.kind + '_' + contact.id), job);
+}
+function sendStaffContact(body, replyTo = '') {
+  return withInboxSession(async () => {
+    const user = {uid: cloudOwner(), email: auth.currentUser.email};
+    const id = crypto.randomUUID();
+    const batch = firebase.writeBatch(cloud);
+    writeContact(batch, staffContact(user, body, id, firebase.serverTimestamp(), replyTo));
+    await batch.commit();
+    return {id};
+  });
+}
+function sendTeacherContact(teacherId, body, expectedEmail, replyTo = '') {
   return withInboxSession(async ({staff}, token) => {
     if (!staff || state.mode !== 'staff') throw Error('실무자 로그인이 필요합니다.');
     const id = crypto.randomUUID();
@@ -562,10 +577,8 @@ function sendTeacherContact(teacherId, body, expectedEmail) {
       await firebase.runTransaction(cloud, async (tx) => {
         const directory = await tx.get(staffRef());
         assertSession(token);
-        const { contact, job } = teacherContact(directory.data()?.data?.teachers || [],
-          teacherId, body, expectedEmail, id, firebase.serverTimestamp());
-        tx.set(firebase.doc(cloud, 'academyContacts', id), contact);
-        tx.set(firebase.doc(cloud, 'pushJobs', 'contact_' + id), job);
+        writeContact(tx, teacherContact(directory.data()?.data?.teachers || [],
+          teacherId, body, expectedEmail, id, firebase.serverTimestamp(), replyTo));
       });
     } catch (error) {
       if (error.code?.includes('permission-denied'))
@@ -848,6 +861,7 @@ export const store = {
   finishParking,
   watchContacts,
   sendTeacherContact,
+  sendStaffContact,
   watchBoard,
   watchCatalog,
   saveBooks,
@@ -1022,6 +1036,7 @@ export const store = {
     } catch (e) {
       const revoked = saved && (e.code?.includes('permission-denied') || e.message === invalidParent);
       if (revoked) {
+        await saveParkingPlate(saved.link, '').catch(()=>{});
         await forgetDevice(saved.id).catch(()=>{});
         state = {...state,parentSaved:await hasDevices()};
       }

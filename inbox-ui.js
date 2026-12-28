@@ -5,6 +5,7 @@ import { classWeek, sampleInbox, entries, typeNames, messageText, parkingEntry, 
 import { borrowChoices, buildMessage, resolveInbox, checkBookRequest, koreaDate } from './communication.js';
 import { normalizeTitle } from './catalog.js';
 import { familyProjection } from './family-data.js';
+import { readParkingPlate, saveParkingPlate } from './family-device.js';
 import { queuePush, togglePush, pushState, disablePush } from './push.js';
 
 const bell =
@@ -37,9 +38,9 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
   const demo = () => get().mode === 'demo',
     parent = () => get().mode === 'parent' || (demo() && parentDemo);
   const student = (id) => get().data.students.find((s) => s.id === id);
-  function contactRecipient(email) {
+  function contactTeacher(email) {
     const matches = (get().data.teachers || []).filter(t => t.email?.trim().toLowerCase() === email);
-    return matches.length === 1 && matches[0].name ? matches[0].name : email;
+    return matches.length === 1 ? matches[0] : null;
   }
   const profile = () =>
     parentDemo && demo() ? familyProjection('demo', student('sample-student'), get().data) : get().profile;
@@ -58,7 +59,10 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
   details.setAttribute('aria-labelledby', 'mail-edit-title');
   document.body.append(dialog, details);
   function header(title, detail = false) {
-    return `<div class="dialog-header"><h2 id="${detail ? 'mail-edit-title' : 'mail-title'}">${title}</h2>${button('×', detail ? 'back' : 'close', 'aria-label="닫기"', 'ghost mail-x')}</div>`;
+    const compose = !detail && get().mode === 'cloud'
+      ? button('실무자에게 연락', 'staff-contact', '', 'secondary mail-compose')
+      : '';
+    return `<div class="dialog-header"><h2 id="${detail ? 'mail-edit-title' : 'mail-title'}">${title}</h2>${compose}${button('×', detail ? 'back' : 'close', 'aria-label="닫기"', 'ghost mail-x')}</div>`;
   }
   function remember() {
     if (!demo() && key)
@@ -124,7 +128,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
         ? s.mode + '-' + s.user.uid + (s.mode === 'parent' ? '-' + s.profile.studentId : '')
         : '';
     if (scope === key) {
-      if (scope && get().mode === 'cloud') refresh();
+      if (scope && ['cloud','staff'].includes(get().mode)) refresh();
       return;
     }
     const token = ++accountSeq;
@@ -192,7 +196,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
         const known = new Set(contacts.map((c) => c.id));
         contacts = rows;
         if (ready && rows.some((c) => !c.outgoing && !known.has(c.id) && !seen.has('contact_' + c.id)))
-          toast('실무자에게서 새 연락이 왔습니다.');
+          toast(s.mode === 'staff' ? '강사에게서 새 연락이 왔습니다.' : '실무자에게서 새 연락이 왔습니다.');
         ready = true;
         refresh();
       }, fail));
@@ -228,6 +232,22 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       tools: `<div class="mail-family-tools">${button('강사에게 요청 보내기', 'request', '', 'primary')}${button('도서 대출 신청', 'borrow')}${button('반납 신청', 'return')}${button('신청 내역', 'out', '', 'ghost')}</div>`,
     };
   }
+  function contactCard(m, byId, answered) {
+    const staff = get().mode === 'staff';
+    const teacher = staff ? contactTeacher(m.teacherEmail) : null;
+    const who = staff ? `<div class="mail-from">${m.outgoing ? '받는 강사' : '보낸 강사'} · ${esc(teacher?.name || m.teacherEmail)}</div>` : '';
+    const source = byId.get(m.replyTo);
+    const quote = source && source.teacherEmail === m.teacherEmail && source.outgoing !== m.outgoing
+      ? `<blockquote class="mail-original"><b>원문 · ${fmt(source.createdAt)}</b><p>${esc(source.body)}</p></blockquote>` : '';
+    const fresh = m.inbound && !seen.has(m.key);
+    const attrs = `data-key="${esc(m.key)}"`;
+    const canReply = m.inbound && (staff ? teacher && teacher.status !== '퇴직' : get().mode === 'cloud');
+    return `<article class="mail-card mail-contact ${fresh ? 'is-new' : ''}">
+      <div class="mail-line"><strong>${staff ? '강사 연락' : '실무자 연락'}</strong>${m.replyTo ? '<span>답장</span>' : ''}<time>${fmt(m.date)}</time></div>
+      ${who}${quote}<p>${esc(m.body)}</p>
+      <div class="mail-actions">${m.inbound && answered.has(m.id) ? '<small>답장함</small>' : ''}${fresh ? button('읽음', 'read', attrs, 'ghost') : ''}${canReply ? button('답장', 'contact-reply', attrs, 'primary') : ''}</div>
+    </article>`;
+  }
   function card(m) {
     if (m.kind === 'parking') {
       const pending = m.status === 'pending', staff = get().mode === 'staff';
@@ -240,19 +260,17 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
           ${staff && pending?button('처리 완료','parking-done',attrs,'primary'):''}</div>
       </article>`;
     }
-    const contact = m.kind === 'contact',
-      s = contact ? null : student(m.studentId),
-      from = contact && m.outgoing ? '받는 강사 · ' + esc(contactRecipient(m.teacherEmail)) : parent()
+    const s = student(m.studentId),
+      from = parent()
         ? ''
         : s
           ? esc(s.name) + ' · ' + (s.parentName ? esc(s.parentName) + ' 보호자' : '보호자')
           : '';
     const notice = ['post', 'book'].includes(m.kind),
       alert = m.kind === 'alert',
-      todo = !contact && !notice && !alert && m.status === 'pending';
-    const category = contact && m.outgoing ? '강사 연락'
-      : m.kind === 'request' && parent() ? '문의' : typeNames[m.kind];
-    const status = contact || notice || alert ? '' : todo ? '대기 중' : m.status === 'done' ? '처리 완료' : '보류';
+      todo = !notice && !alert && m.status === 'pending';
+    const category = m.kind === 'request' && parent() ? '문의' : typeNames[m.kind];
+    const status = notice || alert ? '' : todo ? '대기 중' : m.status === 'done' ? '처리 완료' : '보류';
     const attrs = `data-key="${esc(m.key)}"`;
     const badge = alert ? `${m.week ? m.week + '주차 · ' : ''}${esc(m.lessonDate || '')}` : status;
     const action = notice
@@ -276,6 +294,9 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     <div class="mail-actions">${link}${fresh ? button('읽음', 'read', attrs, 'ghost') : ''}${action}</div></article>`;
   }
   function draw() {
+    const byId = new Map(contacts.map(c => [c.id, c]));
+    const answered = new Set(contacts.filter(c => c.outgoing && c.replyTo).map(c => c.replyTo));
+    const renderCard = m => m.kind === 'contact' ? contactCard(m, byId, answered) : card(m);
     const items = list().filter((m) =>
       filter === 'in' ? m.inbound : parent() ? m.kind !== 'alert' : !m.inbound,
     );
@@ -283,7 +304,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     dialog.innerHTML =
       header('알림') +
       `<div class="mail-nav">${button('받은 알림' + (unread().length ? ' ' + unread().length : ''), 'open', 'aria-pressed="' + (filter === 'in') + '"', 'ghost')}${button(parent() ? '신청 내역' : '보낸 알림', 'out', 'aria-pressed="' + (filter === 'out') + '"', 'ghost')}${filter === 'in' && unread().length ? button('모두 읽음', 'all', '', 'ghost') : ''}</div>
-  <div class="mail-feed">${error ? `<p class="callout error">${esc(error)}</p>` : ''}${items.map(card).join('') || '<div class="empty-state">아직 내역이 없습니다.</div>'}</div>
+  <div class="mail-feed">${error ? `<p class="callout error">${esc(error)}</p>` : ''}${items.map(renderCard).join('') || '<div class="empty-state">아직 내역이 없습니다.</div>'}</div>
   ${demo() ? `<div class="mail-bottom">${button(parent() ? '강사 화면 보기' : '학부모 화면 보기', 'switch')}</div>` : `<div class="mail-bottom"><span>이 기기에서 알림 받기</span>${button(pushState(store.notificationContext()), 'push')}</div>`}`;
     dialog.querySelector('.mail-feed').scrollTop = pos;
   }
@@ -494,6 +515,80 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       });
     }
   }
+  async function composeParking() {
+    const token = accountSeq;
+    const key = !demo() && store.notificationContext()?.familyKey;
+    const saved = key ? await readParkingPlate(key) : '';
+    if (token !== accountSeq || details.open || !parent()) return;
+    const remember = key ? `<div class="parking-preference">
+      <label><input type="checkbox" name="rememberPlate" checked>이 기기에 차량번호 저장</label>
+      ${saved ? '<button type="button" class="btn small ghost" data-forget-plate>저장 번호 삭제</button>' : ''}
+    </div>` : '';
+    const f = form('주차 요청', `<div class="mail-context">${esc(profile().studentName)} 학생</div>
+      <label>차량번호<input type="text" name="plate" value="${esc(saved)}" autocomplete="off" maxlength="16" required placeholder="예) 123가4567"></label>
+      ${remember}
+      <p class="parking-note">처리 후 실무자 화면에서 번호가 삭제됩니다.</p>`,
+      '주차 요청 보내기', async ({plate, rememberPlate}) => {
+        const item = parkingRequest(profile(), plate, crypto.randomUUID());
+        if (parking.some(row => row.status === 'pending' && row.plate === item.plate))
+          throw Error('이미 접수된 차량번호입니다.');
+        if (demo()) {
+          parking.unshift({...item, createdAt:new Date().toISOString()});
+          return '예시 주차 요청을 저장했습니다. 실제로 전송되지 않습니다.';
+        }
+        await store.requestParking(item.plate);
+        if (key && token === accountSeq && (rememberPlate || saved)) {
+          try {
+            await saveParkingPlate(key, rememberPlate ? item.plate : '');
+          } catch {
+            return '주차 요청을 보냈지만 이 기기의 저장 번호를 변경하지 못했습니다.';
+          }
+        }
+        return '실무자에게 주차 요청을 보냈습니다.';
+      });
+    const forget = f.querySelector('[data-forget-plate]');
+    if (forget) forget.onclick = async () => {
+      if (f.dataset.busy || token !== accountSeq) return;
+      const submit = f.querySelector('[type=submit]');
+      forget.disabled = submit.disabled = true;
+      try {
+        await saveParkingPlate(key, '');
+        if (token !== accountSeq || !f.isConnected) return;
+        if (f.elements.plate.value === saved) f.elements.plate.value = '';
+        f.elements.rememberPlate.checked = false;
+        forget.remove();
+        f.querySelector('.mail-error').textContent = '';
+        f.elements.plate.focus();
+        toast('이 기기에서 저장한 차량번호를 삭제했습니다.');
+      } catch {
+        f.querySelector('.mail-error').textContent = '저장 번호를 삭제하지 못했습니다. 다시 시도해 주세요.';
+      } finally {
+        forget.disabled = submit.disabled = false;
+      }
+    };
+  }
+  function composeContact(original) {
+    const staff = get().mode === 'staff';
+    if (!staff && get().mode !== 'cloud') return;
+    if (original && (original.kind !== 'contact' || !original.inbound)) return;
+    const teacher = staff && original && contactTeacher(original.teacherEmail);
+    if (staff && (!teacher || teacher.status === '퇴직')) throw Error('받는 강사의 등록 정보를 확인해 주세요.');
+    const name = staff ? teacher.name + ' 강사' : '실무자';
+    const token = accountSeq;
+    form(
+      original ? '답장하기' : '실무자에게 연락',
+      `<div class="mail-context">받는 사람 · ${esc(name)}${original ? `<p class="mail-quoted">${esc(original.body)}</p>` : ''}</div>
+       <label>${original ? '답장 내용' : '연락 내용'}<textarea name="body" rows="5" maxlength="1200" required autofocus placeholder="${original ? '답장을' : '실무자에게 전달할 내용을'} 입력해 주세요."></textarea></label>`,
+      original ? '답장 보내기' : '보내기',
+      async ({body}) => {
+        if (!body.trim()) throw Error('내용을 입력해 주세요.');
+        if (staff) await store.sendTeacherContact(teacher.id, body.trim(), original.teacherEmail, original.id);
+        else await store.sendStaffContact(body.trim(), original?.id || '');
+        if (token === accountSeq && original) mark([original]);
+        return `${name}에게 ${original ? '답장을' : '연락을'} 보냈습니다.`;
+      },
+    );
+  }
   function resolve(m) {
     const label = m.kind === 'request' ? '답변 및 처리' : m.kind === 'borrow' ? '대출 처리' : '반납 처리';
     form(
@@ -540,21 +635,9 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       else if (name === 'read' && m) mark([m]);
       else if (name === 'close' || name === 'student') dialog.close();
       else if (name === 'back' && !details.querySelector('form')?.dataset.busy) details.close();
-      else if (name === 'parking' && parent()) {
-        form('주차 요청',`<div class="mail-context">${esc(profile().studentName)} 학생</div>
-          <label>차량번호<input type="text" name="plate" autocomplete="off" maxlength="16" required placeholder="예) 123가4567"></label>
-          <p class="parking-note">실무자가 처리하면 알림이 오고 차량번호는 삭제됩니다.</p>`,
-          '주차 요청 보내기', async ({plate})=>{
-            const item = parkingRequest(profile(),plate,crypto.randomUUID());
-            if (parking.some(row=>row.status==='pending' && row.plate===item.plate)) throw Error('이미 접수된 차량번호입니다.');
-            if (demo()) {
-              parking.unshift({...item,createdAt:new Date().toISOString()});
-              return '예시 주차 요청을 저장했습니다. 실제로 전송되지 않습니다.';
-            }
-            await store.requestParking(item.plate);
-            return '실무자에게 주차 요청을 보냈습니다.';
-          });
-      }
+      else if (name === 'staff-contact' && get().mode === 'cloud') composeContact();
+      else if (name === 'contact-reply' && m?.kind === 'contact' && m.inbound) composeContact(m);
+      else if (name === 'parking' && parent()) await composeParking();
       else if (name === 'parking-done' && m?.kind === 'parking' && get().mode === 'staff' && m.status === 'pending') {
         const token = accountSeq;
         el.disabled = true;

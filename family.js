@@ -1,7 +1,7 @@
 import { lessonGroups } from './lesson-groups.js';
 import { lessonScores, sharedReportRecord } from './lesson-view.js';
 import { reportView } from './report.js';
-import { validDate } from './academy-domain.js';
+import { attendanceLabels, validDate } from './academy-domain.js';
 export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = reportView }) {
   const logo = () =>
     '<img class="family-logo" src="/munsayu.avif" alt="문해와 사유" width="800" height="172" fetchpriority="high">';
@@ -34,10 +34,11 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
     return Number.isFinite(number) ? number : null;
   };
   const labels = {
-    attendance: { unmarked: '미확인', present: '출석', absent: '결석', late: '지각', excused: '공결' },
+    attendance: attendanceLabels,
     homework: { unmarked: '미확인', done: '완료', missing: '미완료' },
     exam: { unmarked: '미확인', done: '완료', missing: '미완료' },
   };
+  const hasStatus = (key, value) => typeof value === 'string' && Object.hasOwn(labels[key], value);
   const days = ['일', '월', '화', '수', '목', '금', '토'];
   const statusClass = (value) =>
     ['present', 'done'].includes(value)
@@ -192,10 +193,10 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
                   ['homework', '과제'],
                   ['exam', '시험'],
                 ]
-                  .map(
-                    ([key, label]) =>
-                      `<div><dt>${label}</dt><dd class="${statusClass(r[key])}">${esc(labels[key][r[key]] || '미확인')}</dd></div>`,
-                  )
+                  .map(([key, label]) => {
+                    const status = hasStatus(key, r[key]) ? r[key] : 'unmarked';
+                    return `<div><dt>${label}</dt><dd class="${statusClass(status)}">${esc(labels[key][status] ?? '—')}</dd></div>`;
+                  })
                   .join(
                     '',
                   )}${result !== null ? `<div><dt>점수</dt><dd>${esc(result)}</dd></div>` : ''}</dl>${lessonScores(r.assessment)}</article>`;
@@ -216,7 +217,7 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
     if (key !== attendanceChoice.key) attendanceChoice = { key };
     const courses = items(profile.courses);
     const rows = items(profile.records).filter((r) =>
-      validDate(r?.date) && (!r.studentId || r.studentId === profile.studentId));
+      validDate(r?.date) && (!r.studentId || r.studentId === profile.studentId) && hasStatus('attendance', r.attendance));
     const months = [...new Set(rows.map((r) => r.date.slice(0, 7)))].sort().reverse();
     const now = new Date();
     const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -228,7 +229,7 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
       .map((r) => ({
         date: r.date,
         title: courses.find((c) => c.id === r.courseId)?.title || '강좌 미지정',
-        status: Object.hasOwn(labels.attendance, r.attendance) ? r.attendance : 'unmarked',
+        status: r.attendance,
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
     return { months: months.sort().reverse(), courses, month, course, lessons };
@@ -261,7 +262,7 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
   }
 
   function attendanceResults({ month, lessons }) {
-    const statuses = ['present', 'late', 'absent', 'excused', 'unmarked'];
+    const statuses = Object.keys(attendanceLabels);
     const byDay = new Map();
     const counts = Object.fromEntries(statuses.map((s) => [s, 0]));
     for (const { date, status } of lessons) {

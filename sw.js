@@ -41,6 +41,7 @@ self.addEventListener('push', (event) => {
     alert: '새 수업 알림이 도착했습니다.',
     request: '학부모 요청이 도착했습니다.',
     contact: '실무자에게서 새 연락이 왔습니다.',
+    staffContact: '강사에게서 새 연락이 왔습니다.',
     parking: '학부모 주차 요청이 도착했습니다.',
     parkingDone: '주차 요청이 처리되었습니다.',
     result: '신청 처리 결과를 확인하세요.',

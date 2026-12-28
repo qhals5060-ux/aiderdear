@@ -1,9 +1,8 @@
-import { validDate } from './academy-domain.js';
+import { attendanceLabels, validDate } from './academy-domain.js';
 import { sharedAssessment, writingLabels } from './assessments.js';
 import { makeMonthlyUI } from './monthly-ui.js';
 import { monthlyText } from './monthly-text.js';
 
-const attendanceLabels = { present: '출석', absent: '결석', late: '지각', excused: '공결' };
 const taskLabels = { done: '완료', missing: '미완료' };
 const display = (map, key) => (Object.hasOwn(map, key) ? map[key] : '미확인');
 const email = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
@@ -306,7 +305,7 @@ export function makeLessonView({ get, mode, esc, icon, toast, prettyDate, dateKe
     const score = String(record.examScore ?? '').trim();
     const exam = [display(taskLabels, record.exam), score].filter(Boolean).join(' · ');
     return `<dl class="lv-checks">${[
-      ['출석', display(attendanceLabels, record.attendance)],
+      ['출석', attendanceLabels[record.attendance] || '—'],
       ['과제', display(taskLabels, record.homework)],
       ['시험', exam],
     ]

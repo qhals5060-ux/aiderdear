@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasDevices,clearDevices,forgetDevice,rememberDevice,deviceLogin } from '../family-device.js';
+import {
+  hasDevices, clearDevices, forgetDevice, rememberDevice, deviceLogin, readParkingPlate, saveParkingPlate,
+} from '../family-device.js';
 import { familyKey,newFamilyCode } from '../family-data.js';
 import { familyViews } from '../family.js';
 import { borrowTitles } from '../shared-data.js';
@@ -49,6 +51,86 @@ test('browser enrollment is private to its browser and mobile number and can be 
   assert.equal(await deviceLogin('01012345679'),null);
   await clearDevices();
   assert.equal(await hasDevices(),false);
+});
+function storedPlates(operation = s => s.getAll()) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('munsayu-family-parking');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('plates', 'readwrite');
+      const request = operation(tx.objectStore('plates'));
+      tx.oncomplete = () => { db.close(); resolve(request.result); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+test('a plate is remembered per family link on this browser without enabling device login', {skip:!idb}, async () => {
+  const browser = globalThis.indexedDB = new idb.IDBFactory();
+  const link = await familyKey(phone, newFamilyCode());
+  const other = await familyKey(phone, newFamilyCode());
+  assert.equal(await readParkingPlate(link), '');
+  await saveParkingPlate(link, '123가4567');
+  const reload = await import('../family-device.js?parking-reload');
+  assert.equal(await reload.readParkingPlate(link), '123가4567');
+  assert.equal(await reload.hasDevices(), false);
+  assert.equal(await reload.deviceLogin(phone), null);
+  assert.equal(await reload.readParkingPlate(other), '');
+  globalThis.indexedDB = new idb.IDBFactory();
+  assert.equal(await reload.readParkingPlate(link), '');
+  globalThis.indexedDB = browser;
+  const [first] = await storedPlates();
+  await reload.saveParkingPlate(link, '서울12나3456');
+  const rows = await storedPlates();
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].id, first.id);
+  assert.notDeepEqual(rows[0].iv, first.iv);
+  assert.equal(await readParkingPlate(link), '서울12나3456');
+  await saveParkingPlate(other, '12다3456');
+  await saveParkingPlate(link, '');
+  assert.equal(await readParkingPlate(link), '');
+  assert.equal(await readParkingPlate(other), '12다3456');
+  assert.equal((await storedPlates()).length, 1);
+});
+test('plate records contain only opaque values and a different family cannot open a copied record', {skip:!idb}, async () => {
+  globalThis.indexedDB = new idb.IDBFactory();
+  const link = await familyKey(phone, newFamilyCode());
+  const other = await familyKey(phone, newFamilyCode());
+  const plate = '123가4567';
+  await saveParkingPlate(link, plate);
+  const [row] = await storedPlates();
+  assert.deepEqual(Object.keys(row).sort(), ['id', 'iv', 'sealed']);
+  assert.equal(row.id.byteLength, 32);
+  assert.equal(row.iv.byteLength, 12);
+  assert.equal(row.sealed.byteLength, Buffer.byteLength(plate) + 16);
+  const stored = Buffer.concat([row.id, row.iv, row.sealed].map(value => Buffer.from(value)));
+  for (const value of [link, Buffer.from(link, 'hex'), phone, plate]) assert.equal(stored.includes(value), false);
+  await saveParkingPlate(other, '12다3456');
+  const target = (await storedPlates()).find(item => !Buffer.from(item.id).equals(Buffer.from(row.id)));
+  await storedPlates(s => s.put({...row, id:target.id}));
+  assert.equal(await readParkingPlate(other), '');
+  assert.equal(await readParkingPlate(link), plate);
+  await assert.rejects(saveParkingPlate('', plate));
+  await assert.rejects(saveParkingPlate(link, 'invalid'));
+  assert.equal(await readParkingPlate(''), '');
+  globalThis.indexedDB = undefined;
+  assert.equal(await readParkingPlate(link), '');
+  await assert.rejects(saveParkingPlate(link, plate));
+});
+test('revocation and device clearing remove plates even during a save', {skip:!idb}, async () => {
+  globalThis.indexedDB = new idb.IDBFactory();
+  const link = await familyKey(phone, newFamilyCode());
+  const other = await familyKey(phone, newFamilyCode());
+  await rememberDevice(phone, link);
+  await Promise.all([saveParkingPlate(link, '123가4567'), saveParkingPlate(link, '')]);
+  assert.equal(await readParkingPlate(link), '');
+  assert.equal((await deviceLogin(phone)).link, link);
+  await saveParkingPlate(other, '12다3456');
+  await Promise.all([saveParkingPlate(link, '123가4567'), clearDevices()]);
+  assert.equal(await deviceLogin(phone), null);
+  assert.deepEqual(await storedPlates(), []);
+  assert.equal(await readParkingPlate(link), '');
+  assert.equal(await readParkingPlate(other), '');
 });
 test('parents can use a remembered number or opt to enter a fresh code',()=>{
   const ui=familyViews({icon:()=>'',esc:String,btn:(s,a)=>'<button data-action="'+a+'">'+s+'</button>'});

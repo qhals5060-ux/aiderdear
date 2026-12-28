@@ -44,11 +44,13 @@ test('real encrypted Web Push envelope, only a mocked HTTP client', async (t) =>
 });
 test('contact and parking notifications use the encrypted delivery path', async (t) => {
   const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 201 }));
-  for (const kind of ['contact', 'parking', 'parkingDone']) {
-    assert.equal((await deliver({ endpoint, keys }, { kind, id: kind + '_1234' }, env)).status, 201);
+  const kinds = ['contact', 'staffContact', 'parking', 'parkingDone'];
+  for (const kind of kinds) {
+    const id = kind + '_2b72820e-826a-4a49-8d5f-96dd21985aff';
+    assert.equal((await deliver({ endpoint, keys }, { kind, id }, env)).status, 201);
     assert.equal(new Headers(send.mock.calls.at(-1).arguments[1].headers).get('Content-Encoding'), 'aes128gcm');
   }
-  assert.equal(send.mock.callCount(), 3);
+  assert.equal(send.mock.callCount(), kinds.length);
 });
 test('untrusted endpoints, unknown kinds, invalid IDs and invalid keys fail before sending', async (t) => {
   const send = t.mock.method(globalThis, 'fetch', async () => {

@@ -6,6 +6,7 @@ const documents = 'projects/aiderdear-1bbca/databases/(default)/documents';
 const api = 'https://firestore.googleapis.com/v1/';
 const time = Date.parse('2027-02-01T00:00:00Z');
 const key = 'c'.repeat(64);
+const contactId = '2b72820e-826a-4a49-8d5f-96dd21985aff';
 const str = (stringValue) => ({ stringValue });
 const stamp = (ms) => ({ timestampValue: new Date(ms).toISOString() });
 const response = (status, value) => ({ status, ok: status >= 200 && status < 300, json: async () => structuredClone(value) });
@@ -26,6 +27,12 @@ function fixture(kind, age = 1000) {
   if (kind === 'contact') Object.assign(job.fields, {
     ownerId: str('staff-shared'), familyKey: str(''), teacherEmail: str('target@example.org'),
   });
+  if (kind === 'staffContact') {
+    job.name = documents + '/pushJobs/staffContact_' + contactId;
+    Object.assign(job.fields, {
+      refId: str(contactId), ownerId: str('teacher-uid'), familyKey: str(''), teacherEmail: str('sender@example.org'),
+    });
+  }
   const device = (id, ownerId, role = 'teacher', familyKey = role === 'teacher' ? '' : key) => {
     const name = documents + '/pushDevices/' + id;
     devices.set(name, {
@@ -71,6 +78,11 @@ function fixture(kind, age = 1000) {
         assert.equal(field.fieldPath, 'teacherEmail');
         assert.deepEqual(value, job.fields.teacherEmail);
         assert.deepEqual(q.select.fields.map((f) => f.fieldPath).sort(), ['role', 'teacherEmail']);
+      }
+      if (kind === 'staffContact' && collectionId === 'pushDevices') {
+        assert.equal(field.fieldPath, 'role');
+        assert.deepEqual(value, str('teacher'));
+        assert.deepEqual(q.select.fields.map((f) => f.fieldPath).sort(), ['familyKey', 'ownerId', 'role', 'teacherEmail', 'userId']);
       }
       assert.ok(q.limit > 0 && q.limit <= 5);
       const cursor = q.startAt?.values[0].referenceValue || '';
@@ -165,6 +177,59 @@ test('staff contacts reach only current devices of the addressed teacher, with n
   assert.deepEqual(f.verified, ['a', 'b', 'revoked']);
   assert.deepEqual(f.deliveries, ['a', 'b'].map(id => ({ id, payload: { kind: 'contact', id: 'contact_msg' } })));
   assert.equal((await f.tick()).jobs, 0);
+});
+
+test('teacher contacts reach all active office devices across pages, with only kind and opaque ID', async () => {
+  const f = fixture('staffContact');
+  f.device('a', 'office-a');
+  f.device('b', 'teacher-uid').teacherEmail = f.job.fields.teacherEmail;
+  f.device('c', 'other-teacher').teacherEmail = str('other@example.org');
+  f.device('d', 'expired');
+  f.revoked.add('d');
+  f.device('e', 'office-b');
+  f.device('f', 'changed');
+  f.beforeGet = (id, device) => {
+    if (id === 'f') device.fields.teacherEmail = str('teacher@example.org');
+  };
+  f.device('g', 'office-c');
+  f.device('parent', 'teacher-uid', 'parent');
+  assert.equal((await f.tick()).done, 0);
+  assert.equal((await f.tick()).done, 1);
+  assert.equal((await f.tick()).jobs, 0);
+  assert.deepEqual(f.verified, ['a', 'd', 'e', 'f', 'g']);
+  assert.deepEqual(f.deliveries, ['a', 'e', 'g'].map(id => ({
+    id, payload: { kind: 'staffContact', id: 'staffContact_' + contactId },
+  })));
+});
+
+test('teacher contacts reject malformed office device identities before direct reads', async () => {
+  const f = fixture('staffContact');
+  f.device('a', 'office').userId = str('other');
+  f.device('b', 'office').teacherEmail = str('');
+  f.device('c', 'office').familyKey = str(key);
+  delete f.device('d', 'office').familyKey;
+  assert.equal((await f.tick()).done, 1);
+  assert.deepEqual(f.verified, []);
+  assert.deepEqual(f.deliveries, []);
+});
+
+test('invalid teacher-to-office contacts are closed without reading devices', async () => {
+  for (const bad of [
+    { teacherEmail: undefined }, { teacherEmail: str('') }, { teacherEmail: str('a@b') },
+    { teacherEmail: str('UPPER@example.org') }, { teacherEmail: str('a/b@example.org') },
+    { teacherEmail: str('a'.repeat(200) + '@example.org') }, { teacherEmail: str(' a@example.org') },
+    { ownerId: str('staff-shared') }, { ownerId: str('') }, { ownerId: str('a/b') }, { ownerId: str('a'.repeat(129)) },
+    { familyKey: str(key) }, { familyKey: undefined }, { recipient: { mapValue: { fields: {} } } },
+    { createdAt: undefined }, { createdAt: stamp(time - 86401_000) }, { refId: str('non-uuid') },
+  ]) {
+    const f = fixture('staffContact');
+    Object.assign(f.job.fields, bad);
+    if (bad.refId) f.job.name = documents + '/pushJobs/staffContact_' + bad.refId.stringValue;
+    f.device('office', 'office');
+    assert.equal((await f.tick()).done, 1);
+    assert.deepEqual(f.queries, ['pushJobs']);
+    assert.deepEqual(f.deliveries, []);
+  }
 });
 
 test('parking alerts only reach active staff without vehicle or family information', async () => {

@@ -1,6 +1,6 @@
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-const allowedKinds = new Set(['alert', 'request', 'result', 'post', 'book', 'contact', 'parking', 'parkingDone']);
+const allowedKinds = new Set(['alert', 'request', 'result', 'post', 'book', 'contact', 'staffContact', 'parking', 'parkingDone']);
 function endpointAllowed(value) {
   if (typeof value !== 'string' || value.length > 4096 || !/^https:\/\/[a-z0-9.-]+\/[^\s#\\]+$/.test(value))
     return false;

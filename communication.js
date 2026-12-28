@@ -28,9 +28,28 @@ function field(value = '', max, label, required = false) {
   return value.trim();
 }
 
+function contactMessage(teacherEmail, body, id, createdAt, replyTo, teacherUid) {
+  if (replyTo && (!validInboxId(replyTo) || replyTo === id))
+    throw Error('답장할 연락을 다시 선택해 주세요.');
+  const contact = { id, teacherEmail, body: field(body, 1200, '내용', true), createdAt };
+  // Staff messages predate the sender field. Keep the original document shape for them.
+  if (teacherUid) contact.sender = 'teacher';
+  if (replyTo) contact.replyTo = replyTo;
+  const job = { kind: teacherUid ? 'staffContact' : 'contact', refId: id,
+    ownerId: teacherUid || 'staff-shared', familyKey: '', teacherEmail, createdAt, status: 'pending' };
+  return { contact, job };
+}
+
+export function staffContact(user, body, id, createdAt, replyTo = '') {
+  const teacherEmail = String(user?.email || '').trim().toLowerCase();
+  if (!user?.uid || user.uid === 'staff-shared' || !/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(teacherEmail))
+    throw Error('강사 계정으로 로그인해 주세요.');
+  return contactMessage(teacherEmail, body, id, createdAt, replyTo, user.uid);
+}
+
 // The directory is read again inside the transaction. A change since the
 // compose dialog opened must never redirect a private message.
-export function teacherContact(teachers, teacherId, body, expectedEmail, id, createdAt) {
+export function teacherContact(teachers, teacherId, body, expectedEmail, id, createdAt, replyTo = '') {
   const target = teachers.find((t) => t.id === teacherId);
   if (!target || target.status === '퇴직') throw Error('재직 중인 강사를 선택해 주세요.');
   const teacherEmail = String(target.email || '').trim().toLowerCase();
@@ -38,10 +57,7 @@ export function teacherContact(teachers, teacherId, body, expectedEmail, id, cre
     throw Error('이 강사에게 연결된 수신 계정이 없습니다.');
   if (teacherEmail !== String(expectedEmail || '').trim().toLowerCase())
     throw Error('강사 정보가 변경되었습니다. 강사 목록에서 받는 사람을 다시 선택해 주세요.');
-  const contact = { id, teacherEmail, body: field(body, 1200, '내용', true), createdAt };
-  const job = { kind: 'contact', refId: id, ownerId: 'staff-shared', familyKey: '',
-    teacherEmail, createdAt, status: 'pending' };
-  return { contact, job };
+  return contactMessage(teacherEmail, body, id, createdAt, replyTo);
 }
 
 // Identity always comes from the active session, never from arbitrary form attributes.

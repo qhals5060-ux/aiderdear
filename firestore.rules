@@ -517,28 +517,37 @@ service cloud.firestore {
         allow delete: if academyAuthor(get(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
       }
     }
-    // Staff share outgoing messages. A teacher must query by their verified
+    // Staff share both directions. A teacher must query by their verified
     // login email. Student and parent records are never part of this feed.
     match /academyContacts/{itemId} {
-      function contactJob(p) {
-        let key = 'contact_' + itemId;
+      function contactJob(p, kind) {
+        let key = kind + '_' + itemId;
         let ref = /databases/$(database)/documents/pushJobs/$(key);
         let job = getAfter(ref).data;
-        return !exists(ref) && job.kind == 'contact' && job.refId == itemId
+        return !exists(ref) && job.kind == kind && job.refId == itemId
           && job.teacherEmail == p.teacherEmail && job.createdAt == request.time;
       }
+      function validReply(p) {
+        let original = get(/databases/$(database)/documents/academyContacts/$(p.replyTo)).data;
+        return original.teacherEmail == p.teacherEmail && original.id == p.replyTo
+          && original.get('sender', 'staff') != p.get('sender', 'staff');
+      }
       function validContact(p) {
-        return p.keys().hasOnly(['id','teacherEmail','body','createdAt'])
+        return p.keys().hasOnly(['id','teacherEmail','body','createdAt','sender','replyTo'])
           && p.id == itemId && itemId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
           && p.teacherEmail is string && p.teacherEmail.size() <= 200 && p.teacherEmail == p.teacherEmail.lower()
           && p.teacherEmail.matches('^[^@/\\s]+@[^@/\\s]+[.][^@/\\s]+$')
           && p.body is string && p.body.size() > 0 && p.body.size() <= 1200 && p.body == p.body.trim()
           && p.createdAt == request.time
-          && exists(/databases/$(database)/documents/teacherAccess/$(p.teacherEmail))
-          && contactJob(p);
+          && ((!('sender' in p) && staff()
+                && exists(/databases/$(database)/documents/teacherAccess/$(p.teacherEmail))
+                && contactJob(p, 'contact'))
+              || (p.get('sender', 'staff') == 'teacher' && member()
+                && p.teacherEmail == request.auth.token.email && contactJob(p, 'staffContact')))
+          && (!('replyTo' in p) || (rowId(p.replyTo) && validReply(p)));
       }
       allow get, list: if staff() || (member() && resource.data.teacherEmail == request.auth.token.email);
-      allow create: if staff() && validContact(request.resource.data);
+      allow create: if request.auth != null && validContact(request.resource.data);
       allow update, delete: if false;
     }
     match /parkingRequests/{key} {
@@ -617,7 +626,7 @@ service cloud.firestore {
     match /pushJobs/{jobId} {
       function validJob(p) {
         return p.keys().hasOnly(['ownerId','kind','refId','familyKey','createdAt','status','teacherEmail','recipient'])
-          && (p.kind == 'contact' || !('teacherEmail' in p))
+          && (p.kind in ['contact','staffContact'] || !('teacherEmail' in p))
           && (p.kind == 'parking' || !('recipient' in p))
           && p.refId is string && p.refId.matches('^[A-Za-z0-9_-]{1,100}$')
           && p.ownerId is string && p.ownerId.matches('^[A-Za-z0-9_-]{1,128}$')
@@ -639,11 +648,14 @@ service cloud.firestore {
                   || (p.kind == 'result' && item.kind in ['request','borrow','return']
                       && item.status in ['done','declined']))));
       }
-      function staffContact(p) {
+      function contactAuthor(p) {
         let ref = /databases/$(database)/documents/academyContacts/$(p.refId);
         let item = getAfter(ref).data;
-        return staff() && p.ownerId == 'staff-shared' && p.familyKey == '' && !exists(ref)
-          && item.id == p.refId && item.createdAt == request.time && item.teacherEmail == p.teacherEmail;
+        return p.familyKey == '' && !exists(ref)
+          && item.id == p.refId && item.createdAt == request.time && item.teacherEmail == p.teacherEmail
+          && ((p.kind == 'contact' && staff() && p.ownerId == 'staff-shared' && !('sender' in item))
+              || (p.kind == 'staffContact' && owner(p.ownerId) && item.sender == 'teacher'
+                  && p.teacherEmail == request.auth.token.email));
       }
       function familyParking(p) {
         let ref = /databases/$(database)/documents/parkingRequests/$(p.refId);
@@ -666,7 +678,7 @@ service cloud.firestore {
           && p.diff(resource.data).affectedKeys().hasOnly(['status','cursor','leaseUntil','attempts','retryDevice']);
       }
       allow create: if validJob(request.resource.data)
-        && ((request.resource.data.kind == 'contact' && staffContact(request.resource.data))
+        && ((request.resource.data.kind in ['contact','staffContact'] && contactAuthor(request.resource.data))
             || (request.resource.data.kind == 'parking' && familyParking(request.resource.data))
             || (request.resource.data.kind == 'parkingDone' && parkingCompletion(request.resource.data))
             || (request.resource.data.kind in ['post','book'] && publishedBy(request.resource.data))

@@ -9,7 +9,7 @@ import { makeCatalog } from './catalog.js';
 import { makeLessonView } from './lesson-view.js';
 import { catalogSnapshot, outstanding, replaceBooks } from './shared-data.js';
 import { inboxUI } from './inbox-ui.js';
-import { attachmentDate, endOfClass, feedbackTarget, validDate } from './academy-domain.js';
+import { attachmentDate, attendanceLabels, endOfClass, feedbackTarget, validDate } from './academy-domain.js';
 import { lessonGroups } from './lesson-groups.js';
 import { familyViews } from './family.js';
 import { normalizeMobile, newFamilyCode, familyKey } from './family-data.js';
@@ -741,7 +741,7 @@ function renderCourses() {
        <div class="record-filters">
        <input type="search" id="search" class="search" value="${esc(search)}" placeholder="학생 검색" aria-label="학생 이름 검색"${classList.length ? '' : ' disabled'}>
        <label class="inline-field">수업일 <input id="record-date" type="date" aria-label="수업일" value="${recordDate}"></label>
-       ${btn('미확인 학생 출석 처리', 'attendance-all', 'secondary small', `data-id="${current.id}"${remaining ? '' : ' disabled'}`)}
+       ${btn('남은 학생 출석 처리', 'attendance-all', 'secondary small', `data-id="${current.id}"${remaining ? '' : ' disabled'}`)}
        ${btn('피드백 자동 완성', 'compose-class', 'primary small', `data-id="${current.id}"${classList.length ? '' : ' disabled'}`)}</div>
      </div>
      ${current.description ? `<p class="course-description">${esc(current.description)}</p>` : ''}
@@ -766,10 +766,14 @@ function renderCourses() {
 function recordFor(studentId, courseId, date = recordDate) {
   return data().records.find((r) => r.studentId === studentId && r.courseId === courseId && r.date === date);
 }
-const attendanceLabels = { unmarked: '미확인', present: '출석', absent: '결석', late: '지각', excused: '공결' };
 const taskLabels = { unmarked: '미확인', done: '완료', missing: '미완료' };
 function recordSelect(sid, cid, field, value, options) {
-  return `<select class="record-select ${value}" data-record-student="${sid}" data-record-course="${cid}" data-record-field="${field}" aria-label="${esc(student(sid)?.name)} ${field === 'attendance' ? '출석' : field === 'homework' ? '과제' : '시험'}">${Object.entries(
+  if (field === 'attendance') {
+    return `<div role="group" class="attendance-pick" aria-label="${esc(student(sid)?.name)} 출석">${Object.entries(attendanceLabels).map(([status, label]) =>
+      `<button type="button" data-action="mark-attendance" data-id="${esc(sid)}" data-course="${esc(cid)}" data-status="${status}" aria-pressed="${value === status}"${value === status ? ' title="다시 눌러 선택 취소"' : ''}>${label}</button>`
+    ).join('')}</div>`;
+  }
+  return `<select class="record-select ${value}" data-record-student="${sid}" data-record-course="${cid}" data-record-field="${field}" aria-label="${esc(student(sid)?.name)} ${field === 'homework' ? '과제' : '시험'}">${Object.entries(
     options,
   )
     .map(([v, n]) => `<option value="${v}" ${value === v ? 'selected' : ''}>${n}</option>`)
@@ -1350,7 +1354,7 @@ document.addEventListener(
       'assess': () => editAssessment(cid,b.dataset.date),
       'parent-switch': () => showParentFields($('#parent-login').elements.phone.value, !useParentCode),
       'parent-clear': async () => {
-        if (!confirm('이 기기에 등록한 학부모 연결을 모두 지울까요? 다음 로그인에는 연결 코드가 필요합니다.')) return;
+        if (!confirm('이 기기에 등록한 학부모 연결과 저장된 차량번호를 모두 지울까요? 다음 로그인에는 연결 코드가 필요합니다.')) return;
         useParentCode = false;
         await store.clearParentDevices();
         showParentFields('', false);
@@ -1488,6 +1492,12 @@ document.addEventListener(
       'event-delete': () => {
         closeDialog();
         confirmDelete('이 일정을', () => remove('events', id));
+      },
+      'mark-attendance': async () => {
+        const status = b.dataset.status;
+        if (!Object.hasOwn(attendanceLabels, status) || !student(id)?.courseIds.includes(cid)) return;
+        const selected = recordFor(id, cid)?.attendance === status;
+        await updateRecord(id, cid, 'attendance', selected ? 'unmarked' : status);
       },
       'attendance-all': async () => {
         if (!needStorage()) return;

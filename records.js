@@ -161,7 +161,9 @@ export function makeRecords(ctx) {
     ]
       .map(
         ([label, key, value, labels]) =>
-          `<label class="check-card"><span>${label}</span>${recordSelect(s.id, cid, key, value, labels)}</label>`,
+          key === 'attendance'
+            ? `<div class="check-card"><span>${label}</span>${recordSelect(s.id, cid, key, value, labels)}</div>`
+            : `<label class="check-card"><span>${label}</span>${recordSelect(s.id, cid, key, value, labels)}</label>`,
       )
       .join('');
     return (
@@ -173,7 +175,7 @@ export function makeRecords(ctx) {
               .slice(0, 40)
               .map(
                 (row) =>
-                  `<tr><td>${esc(row.date)}</td><td>${esc(course(row.courseId)?.title || '—')}</td><td>${esc(attendanceLabels[row.attendance] || '미확인')}</td><td>${esc(taskLabels[row.homework] || '미확인')}</td><td>${esc(taskLabels[row.exam] || '미확인')}</td><td>${esc(row.examScore || '—')}</td><td>${btn('피드백 · 첨삭', 'lesson-day', 'secondary small', attrs(row.date) + ` data-course="${esc(row.courseId)}"`)}</td></tr>`,
+                  `<tr><td>${esc(row.date)}</td><td>${esc(course(row.courseId)?.title || '—')}</td><td>${esc(attendanceLabels[row.attendance] || '—')}</td><td>${esc(taskLabels[row.homework] || '미확인')}</td><td>${esc(taskLabels[row.exam] || '미확인')}</td><td>${esc(row.examScore || '—')}</td><td>${btn('피드백 · 첨삭', 'lesson-day', 'secondary small', attrs(row.date) + ` data-course="${esc(row.courseId)}"`)}</td></tr>`,
               )
               .join('')}</tbody></table></div>`
           : empty('학습 기록이 없습니다.')

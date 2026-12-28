@@ -75,7 +75,7 @@ test('monthly metrics use the recorded denominator for each field and only share
     {date:'2026-12-19',assessment:{shared:false,vocabulary:{correct:3,total:20},writing:[1,1,1,1,1]}},
   ];
   const {metrics,writing,vocabulary}=monthlySummary({lessons,records});
-  assert.deepEqual(metrics.map(m=>m.ratio),[.5,1/3,.75,.9]);
+  assert.deepEqual(metrics.map(m=>m.ratio),[2/3,1/3,.75,.9]);
   assert.deepEqual(metrics.map(m=>m.value),['2','1','75','4.5']);
   assert.equal(writing.length,2);
   assert.equal(vocabulary.length,2);

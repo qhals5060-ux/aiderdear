@@ -24,7 +24,7 @@ function setup() {
       { ...row('2028-03-01', 'present'), studentId: 'other' },
     ],
   });
-  const render = () => ui.portal({ profile, tab: 'attendance' });
+  const render = (tab = 'attendance') => ui.portal({ profile, tab });
   const change = (name, value) => {
     const panel = { innerHTML: '' };
     ui.filterAttendance({
@@ -35,18 +35,35 @@ function setup() {
   return { profile, render, change };
 }
 
-test('family attendance counts sessions, separates unmarked and covers leap days with two classes', () => {
+test('family attendance counts only present, late and absent sessions, including two classes on leap day', () => {
   const { render } = setup();
   const html = render();
   assert.match(html, /data-id="attendance"[^>]*aria-selected="true"[^>]*>출석 확인/);
   assert.match(html, /2028년 2월 출석 달력/);
-  assert.match(html, /총 4회/);
-  for (const label of ['출석', '지각', '공결', '미확인']) assert.ok(html.includes('<dt>' + label + '</dt><dd>1'));
-  assert.match(html, /<dt>결석<\/dt><dd>0/);
-  assert.match(html, /<tr><td><\/td><td><\/td><td><time datetime="2028-02-01"/);
+  assert.match(html, /총 2회/);
+  assert.deepEqual([...html.matchAll(/<dt>(.*?)<\/dt><dd>(\d+)/g)].map((m) => m.slice(1)), [
+    ['출석', '1'], ['지각', '1'], ['결석', '0'],
+  ]);
+  assert.doesNotMatch(html, /공결|미확인|excused|unmarked/);
+  assert.match(html, /<tr><td><\/td><td><\/td><td><time datetime="2028-02-01">1<\/time>/);
+  assert.match(html, /<time datetime="2028-02-11">11<\/time>/);
   assert.match(html, /datetime="2028-02-29" data-status="multiple">29<small>2건/);
-  assert.equal(html.match(/<li>/g)?.length, 4);
+  assert.equal(html.match(/<li>/g)?.length, 2);
   assert.doesNotMatch(html, /2028-02-30|2028-03-01|2028-01-31/);
+});
+
+test('unmarked or legacy attendance leaves lesson work visible and does not select an empty month', () => {
+  const { render, profile } = setup();
+  profile.records.push({ date: '2099-03-01', attendance: 'unmarked', homework: 'done', exam: 'unmarked' });
+  const attendance = render();
+  assert.match(attendance, /value="2028-02" selected/);
+  assert.doesNotMatch(attendance, /2099-03/);
+  const records = render('records');
+  assert.doesNotMatch(records, /공결|<dt>출석<\/dt><dd[^>]*>미확인/);
+  assert.equal(records.match(/<dt>출석<\/dt><dd class="">—<\/dd>/g)?.length, 3);
+  assert.match(records, /<dt>과제<\/dt><dd class="family-status-good">완료/);
+  assert.match(records, /<dt>시험<\/dt><dd class="">미확인/);
+  assert.match(records, /<dt>출석<\/dt><dd class="family-status-missing">결석/);
 });
 
 test('changing month and course redraws only results, retaining the selection for the same child', () => {
@@ -69,6 +86,9 @@ test('no invented attendance for empty calendars, malformed dates or unrelated s
     { studentId: 'different', date: '2028-02-01', attendance: 'present' },
     { date: '2027-02-29', attendance: 'absent' },
     { date: 'invalid', attendance: 'late' },
+    { date: '2028-02-04', attendance: 'constructor' },
+    { date: '2028-02-05', attendance: 'excused' },
+    { date: '2028-02-06' },
   ];
   const html = render();
   assert.match(html, /총 0회/);

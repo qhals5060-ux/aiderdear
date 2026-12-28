@@ -1,4 +1,5 @@
 import { sharedAssessment, summarizeAssessments, writingLabels } from './assessments.js';
+import { attendanceLabels } from './academy-domain.js';
 
 const width = 800, height = 1131, density = 2.5, margin = 54, inner = width - 2 * margin;
 const navy = '#114e50', blue = '#225ce4', teal = '#129873', muted = '#536866', rule = '#dce8e4';
@@ -136,7 +137,7 @@ function wordmark(ctx, label) {
 // Assessment records and daily attendance may cover different lessons.
 export function monthlySummary({ records = [], lessons = [] },includePrivate = false) {
   const scores = summarizeAssessments(includePrivate ? records : records.filter(r => sharedAssessment(r.assessment)));
-  const attendance = lessons.filter(l => ['present','late','absent','excused'].includes(l.attendance));
+  const attendance = lessons.filter(l => Object.hasOwn(attendanceLabels, l.attendance));
   const homework = lessons.filter(l => ['done','missing'].includes(l.homework));
   const attended = attendance.filter(l => l.attendance === 'present' || l.attendance === 'late').length;
   const done = homework.filter(l => l.homework === 'done').length;
