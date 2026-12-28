@@ -20,6 +20,13 @@
   background: var(--sky);
   color: var(--blue);
 }
+.mail-form .parking-note {font-size:13px;color:var(--muted);line-height:1.65}
+.mail-parking .mail-title {font-size:17px;letter-spacing:.025em}
+@media(max-width:430px) {
+  .family-header .family-header-actions .mail-bell {width:34px;height:38px}
+  .family-header:has(.mail-car) .family-logo {width:clamp(90px,30vw,128px);height:auto}
+  .family-header:has(.mail-car) .family-header-actions :is(.family-button,.install-link,.btn) {padding-inline:5px;font-size:12px}
+}
 .mail-bell b {
   position: absolute;
   top: 0;

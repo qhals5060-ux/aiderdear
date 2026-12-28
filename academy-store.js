@@ -6,6 +6,8 @@ import { disablePush } from './push.js';
 import { demoData, starterSnapshot } from './academy-demo.js';
 import { entryProof, newGate } from './staff-key.js';
 import { familyKey, familyChanges } from './family-data.js';
+import { readStaffPublication, staffReportChanges } from './monthly-data.js';
+import { parkingRequest } from './inbox-data.js';
 import { buildMessage, checkBookRequest, resolveInbox, validInboxId, teacherContact } from './communication.js';
 import {
   MAX_FILE_SIZE,
@@ -489,6 +491,46 @@ function watchMessages(callback, onError) {
     callback(rows);
   }, onError);
 }
+function watchParking(callback,onError) {
+  const ctx = notificationContext();
+  if (!ctx || !(ctx.staff || ctx.familyKey)) return () => {};
+  const requests = firebase.collection(cloud,'parkingRequests');
+  const source = ctx.staff ? requests : firebase.query(requests,
+    firebase.where('scope','==',ctx.ownerId+'~'+state.profile.studentId));
+  return watchFeeds({parking:source},(_,snap)=>{
+    callback(snap.docs.map(doc => {
+      const row=doc.data();
+      return {id:doc.id,studentName:row.studentName,plate:row.plate,status:row.status,
+        createdAt:row.createdAt.toDate().toISOString(),resolvedAt:row.resolvedAt?.toDate().toISOString()};
+    }));
+  },onError);
+}
+
+function requestParking(plate) {
+  return withInboxSession(async ({familyKey})=>{
+    if (!familyKey || state.mode !== 'parent') throw Error('학부모 계정에서 요청해 주세요.');
+    const item = parkingRequest(state.profile,plate,uid());
+    const batch = firebase.writeBatch(cloud);
+    const createdAt = firebase.serverTimestamp();
+    batch.set(firebase.doc(cloud,'parkingRequests',item.id),{...item,createdAt});
+    batch.set(firebase.doc(cloud,'pushJobs','parking_'+item.id),{
+      refId:item.id,ownerId:'staff-shared',kind:'parking',familyKey:'',status:'pending',createdAt,
+    });
+    await batch.commit();
+    return {id:item.id};
+  });
+}
+
+function finishParking(id) {
+  return withInboxSession(async ({staff})=>{
+    if (!staff || !validInboxId(id)) throw Error('실무자 계정에서 요청을 확인해 주세요.');
+    await firebase.updateDoc(firebase.doc(cloud,'parkingRequests',id),{
+      status:'done',plate:'',resolvedAt:firebase.serverTimestamp(),
+    });
+    return {id};
+  });
+}
+
 function watchContacts(callback, onError) {
   if (!schoolMode() || !notificationContext()) return () => {};
   const staff = state.mode === 'staff';
@@ -660,6 +702,11 @@ async function writeCloud(data, fileChanges = [], token) {
       if (change.remove) transaction.delete(familyDoc(change.key));
       else transaction.set(familyDoc(change.key), change.profile);
     }
+    for (const change of staffReportChanges(state.user, previous, data)) {
+      const report = firebase.doc(cloud,'staffReports',change.key);
+      if (change.remove) transaction.delete(report);
+      else transaction.set(report,change.value);
+    }
     transaction.set(ref, {
       version: 1,
       revision: currentRevision + 1,
@@ -788,6 +835,9 @@ export const store = {
   }),
   notificationContext,
   watchMessages,
+  watchParking,
+  requestParking,
+  finishParking,
   watchContacts,
   sendTeacherContact,
   watchBoard,
@@ -796,14 +846,20 @@ export const store = {
   watchLessons(callback, onError) {
     schoolUser();
     if (state.mode !== 'staff') throw Error('실무자 로그인이 필요합니다.');
-    return watchFeeds({ lessons: firebase.collection(cloud, 'staffLessons') }, (_, snap) => {
-      callback(snap.docs.map((doc) => {
+    let lessons, published;
+    return watchFeeds({
+      lessons:firebase.collection(cloud, 'staffLessons'),
+      published:firebase.collection(cloud, 'staffReports'),
+    }, (source, snap) => {
+      if (source === 'published') published = snap.docs.flatMap(readStaffPublication);
+      else lessons = snap.docs.map((doc) => {
         const row = doc.data();
         return { ...row, id:doc.id, createdAt:row.createdAt.toDate().toISOString() };
-      }));
+      });
+      if (lessons && published) callback(lessons,published);
     }, onError);
   },
-  async downloadLessonFile(row, file) {
+  async downloadLessonFile(row, file, preview = false) {
     schoolUser();
     const token = generation;
     if (state.mode !== 'staff' || !row.attachments.some((item)=>item.id === file.id))
@@ -811,6 +867,7 @@ export const store = {
     try {
       const blob = await readAttachment(file, row.ownerId);
       assertSession(token);
+      if (preview) return blob;
       download(blob, file.name);
     } catch { throw Error('첨삭을 열 수 없습니다. 원본과 공유 상태를 확인해 주세요.'); }
   },

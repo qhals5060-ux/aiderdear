@@ -52,7 +52,7 @@ function database(request, token) {
     return res.json();
   };
   return {
-    async query(collectionId, key, value, limit, cursor = '') {
+    async query(collectionId, key, value, limit, cursor = '', parking = false) {
       const devices = collectionId === 'pushDevices';
       const structuredQuery = {
         from: [{ collectionId }],
@@ -62,7 +62,8 @@ function database(request, token) {
       };
       // The list response deliberately excludes subscription endpoints and keys.
       if (devices) {
-        const fields = key === 'teacherEmail' ? ['teacherEmail', 'role'] : ['ownerId', 'familyKey', 'role'];
+        const fields = parking ? ['teacherEmail','userId','ownerId','familyKey','role'] :
+          key === 'teacherEmail' ? ['teacherEmail', 'role'] : ['ownerId', 'familyKey', 'role'];
         structuredQuery.select = { fields: fields.map(field) };
       }
       if (cursor) structuredQuery.startAt = {
@@ -94,6 +95,11 @@ function matches(job, device) {
       return role === 'teacher';
     case 'request':
       return role === 'teacher' && sameOwner;
+    case 'parking':
+      // Office devices use the school role without an instructor email.
+      // The per-device read also requires a live staff session.
+      return role === 'teacher' && device.fields.teacherEmail === undefined && !!stringAt(device,'userId') &&
+        stringAt(device,'familyKey') === '' && stringAt(device,'ownerId') === stringAt(device,'userId');
     case 'contact':
       return role === 'teacher' && !!stringAt(device, 'teacherEmail') &&
         stringAt(device, 'teacherEmail') === stringAt(job, 'teacherEmail');
@@ -124,7 +130,10 @@ async function processJob(db, job, env, send, now, stats) {
     return finish();
 
   let targetField = 'role', targetValue = 'teacher';
-  if (kind === 'contact') {
+  if (kind === 'parking') {
+    if (stringAt(job,'ownerId') !== 'staff-shared' || job.fields.familyKey?.stringValue !== '' ||
+        'teacherEmail' in job.fields) return finish();
+  } else if (kind === 'contact') {
     targetField = 'teacherEmail';
     targetValue = stringAt(job, targetField);
     if (stringAt(job, 'ownerId') !== 'staff-shared' || job.fields.familyKey?.stringValue !== '' ||
@@ -136,7 +145,7 @@ async function processJob(db, job, env, send, now, stats) {
   }
   const cursor = stringAt(job, 'cursor');
   const count = SCAN_LIMIT - stats.scanned;
-  const devices = await db.query('pushDevices', targetField, targetValue, count + 1, cursor);
+  const devices = await db.query('pushDevices', targetField, targetValue, count + 1, cursor, kind === 'parking');
   if (!devices.length) return finish();
 
   // A CAS on updateTime makes overlapping runs harmless. An interrupted run

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeLessonView } from '../lesson-view.js';
+import { lessonStatuses, makeLessonView } from '../lesson-view.js';
 
 function row(patch = {}) {
   const { lessonDate = '2026-12-26', course = 'a', feedback = '새 피드백', ...fields } = patch;
@@ -123,12 +123,13 @@ function setup(t) {
           closest: () => ({ dataset: { lessons: report ? (student ? 'report' : 'reports') : (student ? 'student' : 'all'), studentId: 'office-student' } }),
         },
       }),
-    update: (rows) => watchers.at(-1).next(rows),
+    update: (rows, reports) => watchers.at(-1).next(rows, reports),
     choose: (key, value) => modal.events.change({ target: { dataset: { lessonFilter: key }, value } }),
-    file: () =>
+    file: (index = 0, monthly = false) =>
       modal.events.click({
         target: {
-          closest: (selector) => (selector === '[data-lesson-file]' ? { dataset: { lessonFile: '0' } } : null),
+          closest: (selector) => (selector === '[data-lesson-file]' ?
+            { dataset: { lessonFile: String(index), lessonMonthly:monthly ? '1' : '' } } : null),
         },
       }),
   };
@@ -257,7 +258,7 @@ function historyRow(patch = {}) {
 test('older delivered texts show the original messages and lesson day without invented alerts, grades or send times', (t) => {
   const s = setup(t);
   s.open(true);
-  const entry = historyRow({ alertBody:'보내지 않은 알림', attachments:[{id:'none',name:'없는 파일'}] });
+  const entry = historyRow({ alertBody:'보내지 않은 알림', attachments:[{id:'none',name:'없는 파일',studentId:'wrong'}] });
   entry.records[0].assessment = { shared:true, vocabulary:{correct:3,total:10} };
   s.update([entry]);
   assert.match(s.html,/기존 전달 피드백.*2026-12-21.*&lt;첫 안내>\n\[이번 주 과제\].*글에서 주장과 근거/s);
@@ -322,6 +323,117 @@ test('file-only delivery remains available without disclosing other dates', (t) 
   assert.equal(s.downloads.length, 0);
   s.update([row()]);
   assert.doesNotMatch(s.html, /샘플.png|새 피드백/);
+});
+
+function publication(overrides = {}) {
+  return {
+    ownerId:'owner-a', studentId:'source-student', studentName:'가상 학생',
+    teacherName:'가상 강사', teacherEmail:'test@example.invalid',
+    courseId:'a', courseTitle:'강좌 a', startWeek:1, startDate:'2026-12-05', endDate:'2027-01-01',
+    text:'선생님이 수정한 <공개본>입니다.', records:[], attachments:[], ...overrides,
+  };
+}
+function score(correct, patch = {}) {
+  return { date:'2026-12-19', courseId:'a', assessment:{shared:true,vocabulary:{correct,total:10}}, ...patch };
+}
+test('staff status totals receive only known checks for the period, with no guesses from historical feedback', () => {
+  assert.deepEqual(lessonStatuses([
+    {date:'2026-12-26', attendance:'late',homework:'missing',exam:'done',examScore:'85'},
+    {date:'2026-12-19', feedback:'숙제를 잘 해왔습니다.'},
+    {date:'2026-12-05', attendance:'present',homework:'done',exam:'unmarked'},
+    {date:'2026-12-12', attendance:'unrecognized',homework:'done',exam:null},
+    {date:'2026-11-28', attendance:'present'},
+    {date:'2026-12-19', studentId:'other', attendance:'present'},
+    {date:'2026-12-19', courseId:'b', attendance:'present'},
+    {date:'2026-12-19', ownerId:'other', homework:'missing'},
+  ],publication()),[
+    {date:'2026-12-05',attendance:'present',homework:'done',exam:'unmarked'},
+    {date:'2026-12-12',homework:'done'},
+    {date:'2026-12-26',attendance:'late',homework:'missing',exam:'done'},
+  ]);
+});
+test('monthly publication works without any lesson alerts and clears immediately on withdrawal', (t) => {
+  const s = setup(t);
+  Object.assign(s.office.students[0],{sourceOwnerId:'owner-a',sourceStudentId:'source-student'});
+  const published = [
+    publication({records:[score(9),score(2,{date:'2026-12-26',courseId:'wrong'}),score(1,{date:'2026-10-01'})]}),
+    publication({ownerId:'owner-b',text:'다른 강사 공개본'}),
+    publication({studentId:'other',text:'동명이인 공개본'}),
+    publication({startWeek:2,text:'잘못된 주차'}),
+    publication({endDate:'2027-01-15',text:'잘못된 종료일'}),
+  ];
+  s.open(true);
+  s.update([],published);
+  assert.doesNotMatch(s.html,/공개본|lv-delivery|lv-card/);
+  s.open(true,true);
+  s.update([],published);
+  assert.match(s.html,/수정한 &lt;공개본>/);
+  assert.match(s.html,/90%/);
+  assert.match(s.html,/data-mr="pdf"/);
+  assert.doesNotMatch(s.html,/다른 강사 공개본|동명이인 공개본|잘못된|20%|10%|lv-delivery|data-lesson-filter="date"/);
+  s.update([],[]);
+  assert.doesNotMatch(s.html,/공개본|90%|data-mr="pdf"/);
+});
+test('only the exact published course and four-week period override the generated narrative and assessments', (t) => {
+  const s = setup(t);
+  s.open(true,true);
+  const lesson = row({ feedback:'새로 배운 어휘의 의미를 정확하게 파악했습니다.' });
+  lesson.records[0].assessment = score(4).assessment;
+  const otherMonth = row({id:'old',week:1,lessonDate:'2026-11-07',course:'b',feedback:'주장과 근거를 연결했습니다.'});
+  const lessons = [lesson,otherMonth];
+  const report = publication({ records:[score(9)] });
+  s.update(lessons,[report]);
+  assert.match(s.html,/수정한 &lt;공개본>/);
+  assert.match(s.html,/90%/);
+  assert.doesNotMatch(s.html,/새로 배운|40%/);
+  assert.match(s.html,/강좌 b/);
+  s.update(lessons,[{...report, records:[],text:'수정본에 공개 점수가 없습니다.'}]);
+  assert.match(s.html,/수정본에 공개 점수/);
+  assert.doesNotMatch(s.html,/새로 배운|40%|90%/);
+  s.update(lessons,[publication({startWeek:5,startDate:'2027-01-02',endDate:'2027-01-29'})]);
+  assert.match(s.html,/1~4주차/);
+  assert.match(s.html,/5~8주차/);
+  assert.match(s.html,/새로 배운/);
+  assert.doesNotMatch(s.html,/수정한 &lt;공개본>/);
+});
+test('different course start dates stay separate even with the same week number', (t) => {
+  const s = setup(t);
+  s.open(true,true);
+  s.update([
+    historyRow(),
+    row({id:'past',lessonDate:'2026-11-21',week:3,monthlyStartDate:'2026-11-07',feedback:'어휘를 정확하게 설명했습니다.'}),
+  ],[publication()]);
+  assert.match(s.html,/수정한 &lt;공개본>/);
+  assert.match(s.html,/2026\.11\.07/);
+  assert.doesNotMatch(s.html,/어휘를 정확하게|주장과 근거/);
+});
+test('files use the authorized source and lesson date, with one link per file in a monthly report', (t) => {
+  const s = setup(t);
+  const file = {id:'first',name:'첨삭 & 첫 파일.pdf',lessonDate:'2026-12-21'};
+  const entry = historyRow({attachments:[file]});
+  const second = {id:'second',name:'두 번째 파일.png',lessonDate:'2026-12-26'};
+  const report = publication({attachments:[
+    {...file,name:'공개본.pdf'},second,{...second,id:'wrong-date',name:'기간 밖',lessonDate:'2026-11-21'},
+    {...second,id:'other',name:'다른 학생 첨삭',studentId:'other'},
+  ]});
+  s.open(true);
+  s.update([entry],[report]);
+  assert.match(s.html,/첨삭 &amp; 첫 파일\.pdf.*열기.*다운로드/s);
+  s.file();
+  assert.deepEqual(s.downloads,[{source:entry,attachment:file}]);
+  s.open(true,true);
+  s.update([entry],[report]);
+  assert.match(s.html,/공개본\.pdf.*두 번째 파일\.png/s);
+  assert.doesNotMatch(s.html,/첫 파일|기간 밖|다른 학생 첨삭/);
+  s.file(1,true);
+  assert.deepEqual(s.downloads.at(-1),{source:report,attachment:second});
+  s.update([entry],[publication()]);
+  assert.match(s.html,/첨삭 &amp; 첫 파일\.pdf/);
+  s.file(0,true);
+  assert.deepEqual(s.downloads.at(-1),{source:entry,attachment:file});
+  s.update([],[]);
+  s.file(0,true);
+  assert.equal(s.downloads.length,3);
 });
 
 test('staff report is accessible without a date or scores, using only sent lesson text for the chosen identity', (t) => {

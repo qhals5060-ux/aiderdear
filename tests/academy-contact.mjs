@@ -44,7 +44,7 @@ test('contact arrival updates teacher badge, read state and escaped body, switch
     globalThis.window={addEventListener(){}};
     globalThis.location={hash:''};
     const store={ notificationContext:()=>({}),watchContacts(callback){arrival=callback;return ()=>{}},
-      watchMessages:()=>()=>{},watchBoard:()=>()=>{} };
+      watchMessages:()=>()=>{},watchBoard:()=>()=>{},watchParking:()=>()=>{} };
     const ui=inboxUI({get:()=>uiState,store,esc:x=>x.replaceAll('<','&lt;'),toast:text=>toasts.push(text)});
     const click=(inbox,key)=>event({target:{closest:()=>({dataset:{inbox,key}})}});
     ui.sync();

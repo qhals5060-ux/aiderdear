@@ -43,7 +43,25 @@ export const typeNames = {
   post: '학원 공지',
   book: '새 교재',
   contact: '실무자 연락',
+  parking: '주차 요청',
 };
+export function parkingRequest(profile,plate,id) {
+  const vehicle = String(plate || '').normalize('NFC').replace(/[\s-]/g,'');
+  if (!/^(?:[가-힣]{2})?[0-9]{2,3}[가-힣][0-9]{4}$/.test(vehicle))
+    throw Error('차량번호 전체를 입력해 주세요. 예) 123가4567');
+  if (!profile?.ownerId || !profile.studentId || !profile.studentName)
+    throw Error('연결된 학생을 확인해 주세요.');
+  return {id,scope:profile.ownerId+'~'+profile.studentId,studentName:profile.studentName,
+    plate:vehicle,status:'pending'};
+}
+
+export function parkingEntry(row,parent) {
+  const done = row.status === 'done';
+  return {id:row.id, kind:'parking', studentName:row.studentName, status:row.status,
+    body:done ? '주차 요청이 처리되었습니다.' : row.plate, createdAt:row.createdAt,
+    date:parent && done ? row.resolvedAt : row.createdAt, inbound:!parent || done,
+    key:(parent && done ? 'parking_done_' : 'parking_') + row.id};
+}
 export function entries(messages, posts, books, parent, contacts = []) {
   const list = messages.map((m) => {
     const alert = m.kind === 'alert',

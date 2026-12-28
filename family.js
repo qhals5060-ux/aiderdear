@@ -1,6 +1,7 @@
 import { lessonGroups } from './lesson-groups.js';
 import { lessonScores, sharedReportRecord } from './lesson-view.js';
 import { reportView } from './report.js';
+import { validDate } from './academy-domain.js';
 export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = reportView }) {
   const logo = () =>
     '<img class="family-logo" src="/munsayu.avif" alt="문해와 사유" width="800" height="172" fetchpriority="high">';
@@ -37,6 +38,7 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
     homework: { unmarked: '미확인', done: '완료', missing: '미완료' },
     exam: { unmarked: '미확인', done: '완료', missing: '미완료' },
   };
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
   const statusClass = (value) =>
     ['present', 'done'].includes(value)
       ? 'family-status-good'
@@ -104,12 +106,12 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
     const title = (id) => courses.find((c) => c.id === id)?.title || '';
     const tabs = {
       records: '학습 기록',
+      attendance: '출석 확인',
       feedback: '피드백 · 첨삭',
       report: '리포트',
       loans: '도서',
     };
     const activeTab = tab === 'attachments' ? 'feedback' : Object.hasOwn(tabs, tab) ? tab : 'records';
-    const days = ['일', '월', '화', '수', '목', '금', '토'];
     const timetable = (c) => {
       const weekdays = items(c.days)
         .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
@@ -127,8 +129,12 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
       .join('')}</div>`;
 
     let content;
-    if (activeTab === 'report') {
+    if (activeTab === 'attendance') {
+      content = attendancePanel(profile);
+    } else if (activeTab === 'report') {
       content = reportPanel({
+        attachments:items(profile.attachments),
+        lessons:records.map(({courseId,date,attendance,homework,exam})=>({courseId,date,attendance,homework,exam})),
         student:{id:profile.studentId, name:profile.studentName},
         records: records.map((r) => sharedReportRecord(r)).filter(Boolean),
         courses: courses.map(({ id, title, monthlyReports }) => ({ id, title, monthlyReports })),
@@ -201,6 +207,108 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
     return `<div class="family-portal">${top}<div class="family-summary">${child}${tools}</div>${navigation}${message(loading, error)}<div id="family-content" class="family-content" role="tabpanel" aria-label="${tabs[activeTab]}">${content}</div></div>`;
   }
 
+  // Store filter choices only. Each render uses the current guardian projection.
+  let attendanceChoice = {};
+  const familyKey = (profile) => JSON.stringify([profile.ownerId, profile.studentId]);
+  const monthName = (key) => `${key.slice(0, 4)}년 ${Number(key.slice(5))}월`;
+  function attendanceData(profile) {
+    const key = familyKey(profile);
+    if (key !== attendanceChoice.key) attendanceChoice = { key };
+    const courses = items(profile.courses);
+    const rows = items(profile.records).filter((r) =>
+      validDate(r?.date) && (!r.studentId || r.studentId === profile.studentId));
+    const months = [...new Set(rows.map((r) => r.date.slice(0, 7)))].sort().reverse();
+    const now = new Date();
+    const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const fallback = months[0] || current;
+    if (!months.includes(current)) months.push(current);
+    const month = months.includes(attendanceChoice.month) ? attendanceChoice.month : fallback;
+    const course = courses.find((c) => c.id === attendanceChoice.course)?.id || '';
+    const lessons = rows.filter((r) => r.date.startsWith(month) && (!course || r.courseId === course))
+      .map((r) => ({
+        date: r.date,
+        title: courses.find((c) => c.id === r.courseId)?.title || '강좌 미지정',
+        status: Object.hasOwn(labels.attendance, r.attendance) ? r.attendance : 'unmarked',
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return { months: months.sort().reverse(), courses, month, course, lessons };
+  }
+
+  function attendancePanel(profile) {
+    const data = attendanceData(profile);
+    const option = (id, label, selected) =>
+      `<option value="${esc(id)}"${id === selected ? ' selected' : ''}>${esc(label)}</option>`;
+    return `<section class="family-attendance" aria-label="월별 출석 확인">
+      <div class="fa-controls">
+        <select aria-label="출석 확인 월" data-family-attendance="month">
+          ${data.months.map((m) => option(m, monthName(m), data.month)).join('')}
+        </select>
+        <select aria-label="출석 확인 강좌" data-family-attendance="course">
+          <option value="">전체 강좌</option>
+          ${data.courses.map((c) => option(c.id, c.title, data.course)).join('')}
+        </select>
+      </div>
+      <div class="fa-results" aria-live="polite">${attendanceResults(data)}</div>
+    </section>`;
+  }
+
+  function filterAttendance(field, profile) {
+    const fieldName = field.dataset.familyAttendance;
+    const panel = field.closest('.family-attendance')?.querySelector('.fa-results');
+    if (!panel || !profile || familyKey(profile) !== attendanceChoice.key || !['month', 'course'].includes(fieldName)) return;
+    attendanceChoice[fieldName] = field.value;
+    panel.innerHTML = attendanceResults(attendanceData(profile));
+  }
+
+  function attendanceResults({ month, lessons }) {
+    const statuses = ['present', 'late', 'absent', 'excused', 'unmarked'];
+    const byDay = new Map();
+    const counts = Object.fromEntries(statuses.map((s) => [s, 0]));
+    for (const { date, status } of lessons) {
+      counts[status]++;
+      if (!byDay.has(date)) byDay.set(date, []);
+      byDay.get(date).push(status);
+    }
+    const stats = statuses.map((status) =>
+      `<div data-status="${status}"><dt>${labels.attendance[status]}</dt><dd>${counts[status]}<small>회</small></dd></div>`,
+    ).join('');
+    const first = new Date(month + '-01T00:00:00Z');
+    const offset = first.getUTCDay();
+    const last = new Date(first).setUTCMonth(first.getUTCMonth() + 1, 0);
+    const length = new Date(last).getUTCDate();
+    const weeks = Array.from({ length: Math.ceil((offset + length) / 7) }, (_, week) =>
+      '<tr>' + days.map((_, index) => {
+        const day = week * 7 + index + 1 - offset;
+        if (day < 1 || day > length) return '<td></td>';
+        const key = month + '-' + String(day).padStart(2, '0');
+        const marks = byDay.get(key) || [];
+        const status = marks.length > 1 ? 'multiple' : marks[0];
+        const tag = marks.length > 1 ? `${marks.length}건` : labels.attendance[status];
+        return `<td><time datetime="${key}"${status ? ` data-status="${status}"` : ''}>${day}${tag ? `<small>${tag}</small>` : ''}</time></td>`;
+      }).join('') + '</tr>',
+    ).join('');
+    const list = lessons.map(({date, title, status}) => {
+      const day = new Date(date + 'T00:00:00Z');
+      return `<li><time datetime="${date}">${day.getUTCDate()}일 (${days[day.getUTCDay()]})</time>
+        <span>${esc(title)}</span><strong data-status="${status}">${labels.attendance[status]}</strong></li>`;
+    }).join('');
+    return `<section class="fa-overview family-panel">
+        <h2>출석 현황 <span>총 ${lessons.length}회</span></h2>
+        <dl>${stats}</dl>
+      </section>
+      <section class="fa-calendar family-panel">
+        <h2>${monthName(month)} 출석 달력</h2>
+        <table aria-label="${monthName(month)} 출석 달력">
+          <thead><tr>${days.map((d) => `<th scope="col">${d}</th>`).join('')}</tr></thead>
+          <tbody>${weeks}</tbody>
+        </table>
+      </section>
+      <section class="fa-details family-panel">
+        <h2>수업별 출석 기록</h2>
+        ${list ? `<ul>${list}</ul>` : blank('선택한 달에 출석 기록이 없습니다.')}
+      </section>`;
+  }
+
   function panel(title, length, content) {
     return `<section class="family-panel"><div class="family-panel-heading"><h2>${title}</h2><span>${length}건</span></div>${content}</section>`;
   }
@@ -222,5 +330,5 @@ export function familyViews({ esc, icon, btn, empty, prettyDate, reportPanel = r
     return `<section class="family-invite" aria-label="학부모 연결 관리"><div class="family-invite-copy"><h3>학부모 연결</h3><p>${esc(phone || '연락처 미등록')}<span class="family-invite-state">${active ? '코드 발급됨' : '미발급'}</span></p></div><div class="family-invite-actions">${action(active ? '재발급' : '발급', 'parent-issue', 'secondary', idAttr(s.id))}${active ? action('연결 해제', 'parent-revoke', 'quiet', idAttr(s.id)) : ''}</div></section>`;
   }
 
-  return { login, portal, invite };
+  return { login, portal, invite, filterAttendance };
 }

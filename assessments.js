@@ -5,6 +5,19 @@ const hasOnly = (value, keys) =>
   value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).every((key) => keys.includes(key));
 
+export function vocabularyLevels(basic,advanced) {
+  const v = {correct:0,total:0};
+  for (const [level,raw] of Object.entries({basic,advanced})) {
+    if (raw == null || String(raw).trim() === '') continue;
+    if (!['string','number'].includes(typeof raw) || !/^(?:10|[0-9])$/.test(String(raw).trim()))
+      throw Error((level === 'basic' ? '기본' : '심화') + ' 어휘 정답 수는 0~10 사이의 정수로 입력해 주세요.');
+    v[level] = Number(raw);
+    v.total += 10;
+    v.correct += v[level];
+  }
+  return v.total ? v : undefined;
+}
+
 function assessmentError(value) {
   if (!hasOnly(value, ['shared', 'vocabulary', 'writing']) || typeof value.shared !== 'boolean')
     return '평가 항목과 공유 여부를 확인해 주세요.';
@@ -12,10 +25,14 @@ function assessmentError(value) {
     return '어휘 또는 작문 평가를 입력해 주세요.';
   if (Object.hasOwn(value, 'vocabulary')) {
     const v = value.vocabulary;
-    if (!hasOnly(v, ['correct', 'total']) || !Number.isInteger(v.total) || v.total < 1 || v.total > 9999)
+    if (!hasOnly(v, ['correct', 'total','basic','advanced']) || !Number.isInteger(v.total) || v.total < 1 || v.total > 9999)
       return '어휘 전체 문항 수는 1~9,999 사이의 정수로 입력해 주세요.';
     if (!Number.isInteger(v.correct) || v.correct < 0 || v.correct > v.total)
       return '어휘 정답 수는 0부터 전체 문항 수까지 정수로 입력해 주세요.';
+    const levels = ['basic','advanced'].filter(k=>Object.hasOwn(v,k));
+    if (levels.length && (levels.some(k=>!Number.isInteger(v[k]) || v[k]<0 || v[k]>10) ||
+        v.total !== levels.length*10 || v.correct !== levels.reduce((sum,k)=>sum+v[k],0)))
+      return '기본·심화 어휘 점수와 합계가 맞지 않습니다.';
   }
   if (Object.hasOwn(value, 'writing')) {
     const scores = value.writing;
@@ -38,8 +55,7 @@ export function sharedAssessment(value) {
   if (value?.shared !== true || assessmentError(value)) return undefined;
   const result = { shared: true };
   if (value.vocabulary) {
-    const { correct, total } = value.vocabulary;
-    result.vocabulary = { correct, total };
+    result.vocabulary = { ...value.vocabulary };
   }
   if (value.writing) result.writing = [...value.writing];
   return result;
@@ -55,7 +71,7 @@ export function summarizeAssessments(records) {
     if (!assessment || assessmentError(assessment)) continue;
     if (assessment.vocabulary) {
       const { correct, total } = assessment.vocabulary;
-      vocabulary.push({ date, courseId, correct, total, rate: (100 * correct) / total });
+      vocabulary.push({ date, courseId, ...assessment.vocabulary, rate: (100 * correct) / total });
       correctCount += correct;
       questionCount += total;
     }

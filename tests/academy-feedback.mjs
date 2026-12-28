@@ -133,6 +133,23 @@ test('vocabulary quiz fields never invent a result and validate counts even when
   assert.doesNotThrow(() => validateQuiz('5', 5));
 });
 
+test('feedback distinguishes basic and advanced vocabulary scores, unanswered quizzes and a real zero', () => {
+  for (const format of ['message', 'list']) {
+    const quiz = (quizBasic, quizAdvanced) => makeFeedback({ format, quizBasic, quizAdvanced });
+    assert.equal(quiz('', ' '), makeFeedback({ format }));
+    assert.match(quiz(0, ''), /어휘 시험에서는 기본 10문항 중 0개를 맞혔습니다\./);
+    assert.doesNotMatch(quiz(0, ''), /심화/);
+    assert.match(quiz('', 10), /어휘 시험에서는 심화 10문항 중 10개를 맞혔습니다\./);
+    assert.doesNotMatch(quiz('', 10), /기본/);
+    assert.match(quiz('8', '0'), /기본 10문항 중 8개, 심화 10문항 중 0개를 맞혔습니다\./);
+    assert.throws(() => quiz(11, 0), /기본/);
+    assert.throws(() => quiz(10, -1), /심화/);
+    const scores = makeFeedback({ format, quizBasic: 9, quizAdvanced: 6, quizCorrect: 15, quizTotal: 20 });
+    assert.match(scores, /기본 10문항 중 9개, 심화 10문항 중 6개/);
+    assert.doesNotMatch(scores, /20문제 중|어휘 퀴즈/);
+  }
+});
+
 test('homework and exam inputs become polite sentences without changing numeric facts', () => {
   const note = (homework, exam) => makeFeedback({ format: 'message', homework, exam });
   assert.match(note('빠짐없이 해 옴', '90/100'), /과제를 빠짐없이 해 왔습니다\. 시험 점수는 100점 만점에 90점입니다\./);

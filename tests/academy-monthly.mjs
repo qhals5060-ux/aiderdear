@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { demoData } from '../academy-demo.js';
 import { validateData } from '../academy-domain.js';
 import { familyProjection, familyChanges } from '../family-data.js';
-import { monthlyPeriods } from '../monthly-data.js';
+import { monthlyPeriods, staffReportChanges, readStaffPublication } from '../monthly-data.js';
 import { makeMonthlyUI } from '../monthly-ui.js';
 
 function fixture() {
@@ -40,6 +40,41 @@ test('monthly reports survive validation and only explicit publication updates t
   }
   data.students[0].monthlyReports.push(data.students[0].monthlyReports[0]);
   assert.throws(()=>validateData(data), /중복/);
+});
+
+test('the staff copy exactly follows the family-approved text and exposes only its own published data',()=>{
+  const user={uid:'owner',name:'선생님',email:'example@example.invalid'};
+  const old=fixture(), data=structuredClone(old);
+  const student=data.students[0], row=data.records[0], draft=student.monthlyReports[0];
+  data.attachments=[{id:'this-file',name:'첨삭.pdf',type:'application/pdf',size:105,studentId:student.id,lessonDate:row.date}];
+  data.attachments.push({...data.attachments[0],studentId:'other',id:'another-child'},
+    {...data.attachments[0],lessonDate:'2021-01-03',id:'another-period'});
+  row.assessment={shared:false,vocabulary:{correct:9,total:10,basic:9}};
+  student.notes='상담 비공개';
+  assert.deepEqual(staffReportChanges(user,old,data),[]);
+  draft.shared=true;
+  const [change]=staffReportChanges(user,old,data);
+  const [published]=readStaffPublication({id:change.key,data:()=>change.value});
+  assert.equal(published.text,familyProjection(user.uid,student,data).courses[0].monthlyReports[0].text);
+  assert.deepEqual(change.value.fileIds,['this-file']);
+  assert.deepEqual(published.attachments.map(f=>f.id),['this-file']);
+  assert.deepEqual(published.records,[]);
+  assert.equal(published.lessons.length,1);
+  assert.doesNotMatch(JSON.stringify(change.value),/상담 비공개|parentKey|sourceKey|비공개 초안|another-|vocabulary|feedback/);
+  assert.deepEqual(staffReportChanges(user,data,data),[]);
+  const revision=structuredClone(data);
+  revision.students[0].monthlyReports[0].text='수정본\n다음 문단';
+  revision.records[0].assessment.shared=true;
+  const edit=staffReportChanges(user,data,revision)[0];
+  assert.equal(edit.value.periods[0].text,'수정본\n다음 문단');
+  assert.equal(edit.value.periods[0].records[0].assessment.vocabulary.basic,9);
+  for(const mutate of [d=>d.students[0].monthlyReports[0].shared=false,
+    d=>d.records[0].feedbackSent=false, d=>d.records[0].feedback='원문 수정',
+    d=>d.students=[], d=>d.students[0].courseIds=[]]){
+    const copy=structuredClone(data);
+    mutate(copy);
+    assert.deepEqual(staffReportChanges(user,data,copy),[{key:change.key,remove:true}]);
+  }
 });
 
 test('monthly display is scoped to one course, escapes teacher edits and resets on switching viewers', async () => {

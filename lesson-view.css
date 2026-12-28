@@ -277,13 +277,32 @@ dialog.lesson-view.lv-direct .lv-report {margin-bottom: 0}
   color: var(--muted);
   font-size: 11px;
 }
-.lv-file b {
+.lv-file button {
   font-size: 12px;
   white-space: nowrap;
   font-weight: 600;
+  min-height: 34px;
+  padding-inline: 6px;
+  color: var(--blue);
+  border-radius: 6px;
 }
-.lv-file:hover {
+.lv-file button:hover,.lv-file button:focus-visible {
   background: var(--sky);
+}
+dialog.lv-preview {
+  width: min(960px, calc(100vw - 20px));
+  height: 90dvh;
+}
+.lv-preview .dialog-header {gap: 6px}
+.lv-preview h2 {flex: 1; font-size: 14px; min-width: 0}
+.lv-preview .dialog-header a {font-size: 12px; text-decoration: none}
+.lv-preview iframe, .lv-preview img {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  object-fit: contain;
+  background: var(--soft);
 }
 @media (max-width: 600px) {
   dialog.lesson-view {

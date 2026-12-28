@@ -39,7 +39,14 @@ function changeCue(rows, value, unit) {
 }
 
 export function quizResult(v) {
-  return v ? `${v.correct}/${v.total} · ${percent(v.correct * 100 / v.total)}` : '—';
+  if (!v) return '—';
+  return [v.basic != null && '기본 '+v.basic+'/10',v.advanced != null && '심화 '+v.advanced+'/10',
+    `${v.correct}/${v.total} · ${percent(v.correct * 100 / v.total)}`].filter(Boolean).join(' · ');
+}
+const levelNames = {basic:'기본',advanced:'심화'};
+function levelRows(rows,key) {
+  return !Object.hasOwn(levelNames,key) ? rows : rows.filter(r=>Number.isInteger(r[key]))
+    .map(r=>({date:r.date,courseId:r.courseId,correct:r[key],total:10,rate:10*r[key]}));
 }
 function plotLine(rows, names, index) {
   const gradient = 'rp-area-' + (++nextChart);
@@ -74,15 +81,23 @@ function plotLine(rows, names, index) {
     <span aria-live="polite">${label(selected,names)} <b>${quizResult(selected)}</b></span>
     <button type="button" data-point="${pos+1}" aria-label="다음 어휘 평가" ${pos===n-1?'disabled':''}>${symbol('next')}</button></div>`;
 }
-function vocabCard(summary, names) {
-  const {vocabulary:v,rate}=summary;
+function vocabCard(summary, names, level='') {
+  const v = levelRows(summary.vocabulary,level);
   const total=v.reduce((acc,r)=>acc+r.total,0);
   const correct=v.reduce((acc,r)=>acc+r.correct,0);
-  return `<section class="rp-card">${heading('trend','어휘 정답률',v.length+'회')}
+  const rate = total ? correct*100/total : 0;
+  const levels = Object.keys(levelNames).filter(k=>summary.vocabulary.some(r=>r[k]!=null));
+  const choice = levels.length ? `<div class="rp-levels" role="group" aria-label="어휘 시험 종류">
+    ${['',...levels].map(k=>{
+      const rows = levelRows(summary.vocabulary,k);
+      const n=rows.reduce((sum,r)=>sum+r.correct,0),m=rows.reduce((sum,r)=>sum+r.total,0);
+      return `<button type="button" data-rp-level="${k}" aria-pressed="${k===level}">${levelNames[k] || '전체'} <b>${n}/${m}</b></button>`;
+    }).join('')}</div>` : '';
+  return `<section class="rp-card rp-vocab">${heading('trend','어휘 정답률',v.length+'회')}
     ${!v.length ? noData('어휘') : `<div class="rp-summary"><div><strong>${percent(rate)}</strong>
     <span>누적 정답률</span><small>${total.toLocaleString('ko-KR')}문제 중 ${correct.toLocaleString('ko-KR')}개 정답</small></div>
     ${changeCue(v,r=>r.rate,'%p')}</div>
-    <div class="rp-chart" data-rp-line>${plotLine(v,names)}</div>`}</section>`;
+    ${choice}<div class="rp-chart" data-rp-line>${plotLine(v,names)}</div>`}</section>`;
 }
 
 const point = (i,value) => {
@@ -171,7 +186,7 @@ export function reportView({records=[],courses=[],teacher=false,courseId='',date
 }
 
 export function handleReportEvent(e) {
-  const el=e.target.closest('[data-rp-course],[data-rp-count],[data-point],[data-rp-writing],[data-rp-more]');
+  const el=e.target.closest('[data-rp-course],[data-rp-count],[data-point],[data-rp-writing],[data-rp-more],[data-rp-level]');
   const root=el?.closest('.assessment-report');
   if(!root || el.matches('select') !== (e.type==='change')) return;
   if(e.type==='keydown'){
@@ -187,15 +202,24 @@ export function handleReportEvent(e) {
   const state=JSON.parse(root.dataset.review);
   const cid=root.querySelector('[data-rp-course]')?.value || '';
   const count=Number(root.querySelector('[data-rp-count]')?.value || 0);
+  if(el.hasAttribute('data-rp-level')){
+    const level=el.dataset.rpLevel;
+    const rows=summarizeAssessments(subset(state.records,cid,count));
+    const names=new Map(state.courses.map(c=>[c.id,c.title]));
+    el.closest('.rp-vocab').outerHTML=vocabCard(rows,names,level);
+    root.querySelector('[data-rp-level][aria-pressed=true]')?.focus({preventScroll:true});
+    return;
+  }
   if(el.hasAttribute('data-rp-writing')||el.hasAttribute('data-point')){
     const summary=summarizeAssessments(subset(state.records,cid,count));
     if(el.hasAttribute('data-rp-writing')){
       root.querySelector('[data-rp-radar]').innerHTML=plotRadar(summary,Number(el.value));
     } else {
       const index=Number(el.dataset.point);
-      if(!summary.vocabulary[index]) return;
+      const vocabulary=levelRows(summary.vocabulary,root.querySelector('[data-rp-level][aria-pressed=true]')?.dataset.rpLevel);
+      if(!vocabulary[index]) return;
       const line=root.querySelector('[data-rp-line]');
-      line.innerHTML=plotLine(summary.vocabulary,new Map(state.courses.map(c=>[c.id,c.title])),index);
+      line.innerHTML=plotLine(vocabulary,new Map(state.courses.map(c=>[c.id,c.title])),index);
       if (e.type==='keydown'||e.detail===0) line.querySelector('circle[data-point="'+index+'"]')?.focus({preventScroll:true});
     }
   } else {

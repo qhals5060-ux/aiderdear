@@ -154,6 +154,23 @@ test('staff contacts reach only current devices of the addressed teacher, with n
   assert.equal((await f.tick()).jobs, 0);
 });
 
+test('parking alerts only reach active staff without vehicle or family information', async () => {
+  const f = fixture('parking');
+  Object.assign(f.job.fields,{ownerId:str('staff-shared'),familyKey:str('')});
+  f.device('staff','agent');
+  f.device('expired','inactive');
+  f.revoked.add('expired');
+  f.device('teacher','teacher').teacherEmail = str('teacher@example.org');
+  f.device('parent','teacher','parent');
+  f.device('bad','user').familyKey = str(key);
+  assert.equal((await f.tick()).done,1);
+  assert.deepEqual(f.deliveries,[{id:'staff',payload:{kind:'parking',id:'parking_msg'}}]);
+  const invalid = fixture('parking');
+  invalid.device('staff','agent');
+  await invalid.tick();
+  assert.deepEqual(invalid.deliveries,[]);
+});
+
 test('staff contacts recheck email and role after the device query', async () => {
   const f = fixture('contact');
   for (const id of ['changed', 'missing', 'parent']) f.device(id, 'target').teacherEmail = f.job.fields.teacherEmail;

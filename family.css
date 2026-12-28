@@ -342,7 +342,7 @@ html:has(.family-login, .family-portal) {
 }
 .family-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 3px;
   margin: 0 0 15px;
   border-bottom: 1px solid #dce4ef;
@@ -455,6 +455,162 @@ html:has(.family-login, .family-portal) {
 .family-checks .family-status-good { color: #226f5a; }
 .family-checks .family-status-missing { color: #a73c50; }
 .family-checks .family-status-late { color: #895a1b; }
+
+/* Family attendance. The same text labels and colors identify each status
+   across the totals, the calendar, and the list of individual lessons. */
+.family-attendance {
+  --fa-accent: #096e62;
+  color: var(--family-navy);
+  font-variant-numeric: tabular-nums;
+}
+.family-attendance [data-status] { --tone: #53657b; --tint: #e7ecf2; }
+.family-attendance [data-status="present"] { --tone: var(--fa-accent); --tint: #e0f5ef; }
+.family-attendance [data-status="late"] { --tone: #915800; --tint: #fff2d7; }
+.family-attendance [data-status="absent"] { --tone: #ab364c; --tint: #ffebef; }
+.family-attendance [data-status="excused"] { --tone: #385d9f; --tint: #eaf0ff; }
+.family-attendance [data-status="multiple"] { --tone: var(--family-navy); --tint: #e0e7f8; }
+.fa-controls {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.fa-controls select {
+  min-height: 40px;
+  max-width: min(64%, 320px);
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+.fa-controls select:first-child {
+  flex: none;
+  font-weight: 650;
+}
+.fa-results {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.fa-results .family-panel {
+  padding: 18px;
+  border-color: #e1e7ef;
+  border-radius: 16px;
+  box-shadow: 0 3px 10px #27385206;
+}
+.fa-results h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.fa-results h2 span {
+  color: var(--fa-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.fa-overview { grid-column: 1 / -1; }
+.fa-overview dl {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.fa-overview dl > div {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--family-rule);
+  border-radius: 12px;
+}
+.fa-overview dt {
+  color: var(--tone);
+  font-size: 13px;
+  font-weight: 600;
+}
+.fa-overview dd {
+  font-size: 27px;
+  font-weight: 720;
+  line-height: 1.2;
+}
+.fa-overview dd small {
+  margin-left: 3px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.fa-calendar table {
+  width: 100%;
+  margin-top: 10px;
+  table-layout: fixed;
+  border-spacing: 0;
+}
+.fa-calendar th {
+  height: 30px;
+  color: var(--family-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.fa-calendar td { padding: 2px; }
+.fa-calendar time {
+  display: grid;
+  place-content: center;
+  min-height: 46px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.25;
+  border-radius: 9px;
+  color: #53657b;
+  background: #f5f7fa;
+}
+.fa-calendar time[data-status] {
+  background: var(--tint);
+  color: var(--tone);
+  font-weight: 700;
+}
+.fa-calendar time[data-status="present"] {
+  background: var(--tone);
+  color: white;
+}
+.fa-calendar small {
+  margin-top: 1px;
+  font-size: 10.5px;
+  font-weight: 550;
+}
+.fa-details ul {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+.fa-details li {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding-block: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fa-details li + li { border-top: 1px solid var(--family-rule); }
+.fa-details time { color: var(--family-muted); }
+.fa-details li strong {
+  min-width: 51px;
+  padding: 4px 7px;
+  color: var(--tone);
+  background: var(--tint);
+  text-align: center;
+  font-weight: 650;
+  font-size: 12px;
+  border-radius: 7px;
+}
+@media (max-width: 720px) {
+  .fa-results { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .fa-results .family-panel { padding: 14px; }
+  .fa-overview dl { gap: 5px; margin-top: 11px; }
+  .fa-overview dl > div { padding: 9px 0; text-align: center; border-radius: 9px; }
+  .fa-overview dd { font-size: 22px; }
+  .fa-overview dt { font-size: 12px; }
+  .fa-calendar time { min-height: 42px; }
+}
 .family-lessons {
   overflow: clip;
 }
@@ -734,10 +890,16 @@ html:has(.family-login, .family-portal) {
     grid-template-columns: 1.15fr 1fr;
   }
   .family-tabs {
-    grid-template-columns: 1fr 1.4fr .9fr .7fr;
+    grid-template-columns: 1fr 1fr 1.35fr .8fr .62fr;
   }
 }
 @media (max-width: 380px) {
+  .family-tab { font-size: 12px; }
+  .fa-results .family-panel { padding: 12px; }
+  .fa-calendar td { padding: 1px; }
+  .fa-calendar small { font-size: 10px; }
+  .fa-overview dd { font-size: 18px; }
+  .fa-overview dd small { margin-left: 1px; font-size: 10px; }
   .family-login .family-role small,
   .family-header-actions .family-button,
   .family-header-actions .install-link {

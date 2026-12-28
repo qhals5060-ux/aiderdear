@@ -1,39 +1,51 @@
 import { reportView } from './report.js';
-import { monthlyPeriods } from './monthly-data.js';
+import { monthlyPeriods, monthFiles } from './monthly-data.js';
+import { attachmentDate } from './academy-domain.js';
 import { monthlyText } from './monthly-text.js';
 import { sharedAssessment } from './assessments.js';
+import { monthlySummary, downloadMonthly } from './monthly-pdf.js';
 
-// Curves share the same spine so the page motif stays sharp at every width.
-const bookArt = `<svg class="mr-art" viewBox="0 0 420 164" fill="none" aria-hidden="true">
-  <circle cx="248" cy="116" r="105" fill="#87c9ff" fill-opacity=".09"/>
-  <circle cx="248" cy="116" r="125" stroke="#b4dcff" stroke-opacity=".18"/>
-  ${Array.from({length:15},(_,n)=>`<path d="M22 ${160-4*n} Q140 ${120-10*n} 233 134 Q302 ${125-10*n} 447 ${149-5*n}"
-    stroke="#88ceff" stroke-opacity="${.18+n*.029}" stroke-width=".85"/>`).join('')}
-  <g stroke="#ccedff" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M233 132Q188 91 118 99L104 37Q183 33 233 84Q281 33 360 37L346 99Q276 91 233 132Z" fill="#63aaff" fill-opacity=".26" stroke-width="1.4"/>
-    <path d="M233 132V84M233 132Q192 98 112 109L94 49L105 48M233 132Q280 98 354 109L371 49L360 48" stroke-width="1.5"/>
-    <path d="M233 132Q183 103 102 122L84 60L97 60M233 132Q281 103 363 122L382 60L368 60" opacity=".78"/>
-    <path d="M117 37L110 22Q192 20 233 84Q273 20 353 22L347 37"/>
-    <path d="M140 53q36 4 61 23M144 64q34 4 56 20M324 53q-36 4-61 23M320 64q-34 4-56 20" opacity=".67"/>
-  </g>
-  <path d="M233 13Q235 32 253 34Q235 36 233 55Q231 36 213 34Q231 32 233 13Z" fill="#b8f4fa"/>
-  <path d="M269 8q1 8 9 9q-8 1-9 9q-1-8-9-9q8-1 9-9M66 58q1 8 9 9q-8 1-9 9q-1-8-9-9q8-1 9-9" fill="white"/>
-</svg>`;
-const marks = [
-  '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="m12 12 9-9m0 0v4m0-4h-4"/>',
-  '<path d="m3 17 6-6 4 4 8-9m0 0v6m0-6h-6"/>',
-  '<path d="M7 21V4q4-2 7 0t7 0v10q-4 2-7 0t-7 0M3 21h8"/>',
+// Numeric cards use the same lesson and scoring conventions as the PDF.
+const metricIcons = [
+  '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4"/>',
+  '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4V3h6v3H9zM9 13l2 2 4-4"/>',
+  '<path d="M12 6c-2-2-6-2-10-1v14c4-1 8-1 10 1 2-2 6-2 10-1V5c-4-1-8-1-10 1Zm0 0v14"/>',
+  '<path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4M4 16l4 4M13 20h8"/>',
 ];
+function indicators(model, scores, teacher) {
+  const {metrics} = monthlySummary({lessons:model.lessons,records:scores},teacher);
+  if (!metrics.some(m=>m.value != null)) return '';
+  return `<section class="mr-stats">
+    <h4>월간 학습 현황</h4>
+    <div class="mr-stat-grid">${metrics.map(({title,value,unit,ratio},i)=>`<div class="mr-stat">
+      <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">${metricIcons[i]}</svg>${title}</span>
+      <div><b>${value ?? '—'}</b>${unit || ''}</div>
+      <div class="mr-meter" aria-hidden="true"><i style="width:${Math.round(100*(ratio||0))}%"></i></div>
+    </div>`).join('')}</div>
+  </section>`;
+}
+
 function narrative(text,esc) {
-  const paragraphs = text.trim().split(/\n(?=\[[^\]\n]{1,24}\]\s*\n)/);
-  return `<div class="mr-body">${paragraphs.map(part => {
+  const paragraphs = text.trim().split(/\n(?=\[[^\]\n]{1,24}\][ \t]*\n)/);
+  return `<div class="mr-body">${paragraphs.map((part,i) => {
     const match = part.trim().match(/^\[([^\]\n]{1,24})\][ \t]*\n/);
-    const title = match ? match[1] : '종합 의견';
-    const slot = /지도 초점|학습 과정/.test(title) ? 0 : /보완|다음/.test(title) ? 2 : 1;
-    return `<section class="mr-topic mr-topic-${slot}">
-      <h4><svg viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${marks[slot]}</svg>${esc(title)}</h4>
+    const title = match ? match[1] : '학습 총평';
+    return `<section class="mr-topic">
+      <h4><span aria-hidden="true">${String(i+1).padStart(2,'0')}</span>${esc(title)}</h4>
       <p>${esc(part.trim().slice(match?.[0].length || 0).trim())}</p></section>`;
   }).join('')}</div>`;
+}
+
+function filesFor(props, course, period, esc) {
+  if (props.staff) return period.files || '';
+  const files = props.teacher
+    ? monthFiles(props.student,course.id,period,props.records,props.attachments)
+    : (props.attachments || []).filter(f => Array.isArray(period.fileIds) ? period.fileIds.includes(f.id)
+        : attachmentDate(f) >= period.startDate && attachmentDate(f) <= period.endDate);
+  return files.map(file => `<button type="button" class="mr-file"
+    data-action="${props.teacher?'attachment-open':'family-download'}" data-id="${esc(file.id)}"
+    aria-label="${esc(file.name)} 내려받기"><span>${esc(attachmentDate(file).slice(5).replace('-','.'))}</span>
+    <strong>${esc(file.name)}</strong><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>`).join('');
 }
 
 const periodName = (period) => `${period.startWeek}~${period.startWeek + 3}주차`;
@@ -79,12 +91,13 @@ export function makeMonthlyUI({ esc, get, openDialog, confirmDelete, change, can
       available.find(c => c.id === props.courseId) || available[0];
     cid = course?.id || '';
     const periods = !course ? [] : teacher ? monthlyPeriods(student, course, records) : course.monthlyReports;
-    const period = periods.find(p => p.startDate === start) || periods.find(p => p.entries?.length) || periods[0];
-    start = period?.startDate || '';
+    const keyFor = p => props.staff ? p.startDate + '/' + p.startWeek : p.startDate;
+    const period = periods.find(p => keyFor(p) === start) || periods.find(p => p.entries?.length) || periods[0];
+    start = period ? keyFor(period) : '';
     const controls = `<div class="rp-toolbar">${menu()}<div class="rp-filters">
       ${available.length > 1 ? `<select data-mr="course" aria-label="월간 리포트 강좌">${available.map(c=>option(c.id,c.title,c.id===cid)).join('')}</select>` : ''}
       ${period ? `<select data-mr="period" aria-label="월간 리포트 기간">${periods.map(p =>
-        option(p.startDate,periodName(p) + ' · ' + p.startDate.replaceAll('-','.'),p===period)).join('')}</select>` : ''}
+        option(keyFor(p),periodName(p) + ' · ' + p.startDate.replaceAll('-','.') + (props.staff && p.published ? ' · 공개본' : ''),p===period)).join('')}</select>` : ''}
       </div></div>`;
     const shell = content => `<section class="assessment-report mr-panel">${controls}${content}</section>`;
     if (!period) return shell(`<div class="rp-card rp-empty"><strong>${teacher
@@ -96,40 +109,54 @@ export function makeMonthlyUI({ esc, get, openDialog, confirmDelete, change, can
     const shared = saved?.shared && !stale;
     const text = teacher ? (saved && !stale ? saved.text : generate(student,course,period)) : period.text;
     const canWrite = teacher && period.entries.length > 0;
-    const scores = teacher ? period.records : records.filter(r => r.courseId === cid &&
+    const scores = teacher ? period.records : props.staff && period.published ? (period.records || []) :
+      records.filter(r => r.courseId === cid &&
       (props.staff && period.scoreDates ? period.scoreDates.includes(r.date) :
         r.date >= period.startDate && r.date <= period.endDate));
     const summary = reportView({records:scores, courses:[course], teacher, period:true});
+    const lessons = teacher ? period.records : props.staff ? period.lessons || [] :
+      (props.lessons || []).filter(l=>l.courseId === cid && l.date >= period.startDate && l.date <= period.endDate);
     documentData = {studentName:student.name, courseTitle:course.title, text,
+      lessons:lessons.map(({date,attendance,homework,exam})=>({date,attendance,homework,exam})),
       startWeek:period.startWeek, startDate:period.startDate, endDate:period.endDate,
       records:scores.flatMap(({date,assessment})=>{
         const score = sharedAssessment(assessment);
         return score ? [{date,courseId:course.id,assessment:score}] : [];
       })};
+    const files = filesFor(props, course, period, esc);
+    const insight = text?.match(/(?:^|\n)\[(?:성장과 변화|관찰된 강점)\]\s*([^\n]+)/)?.[1]
+      .split(/(?<=[.!?])\s+/).filter(s=>s.length >= 20 && s.length <= 100).at(-1)
+      ?.replace(/^(?:이후에는|이후에|이에|그런데|그리고)\s+/, '');
     const status = shared ? '학부모 공개' : saved && !stale ? '비공개' : '검토 전';
     const body = text ? narrative(text,esc) :
       `<p class="mr-missing">${canWrite ? '학습 관찰 문장을 찾지 못했습니다. 편집에서 직접 작성할 수 있습니다.' :
         '이 기간에 전달 완료한 피드백이 없습니다.'}</p>`;
     return shell(`<article class="rp-card mr-card">
-      <header class="mr-heading">
-        ${bookArt}
-        <div class="mr-heading-text">
-          <div class="mr-kicker"><span>${periodName(period)}</span> ${range(period)}</div>
-          <h3><strong>${esc(student.name)}</strong> 성장 리포트</h3>
-          <div class="mr-course">${esc(course.title)}</div>
-        </div>
-      </header>
-      ${stale ? '<p class="mr-warning">전달한 피드백이 바뀌어 이전 글의 공개를 중단했습니다. 새 초안을 확인한 뒤 저장해 주세요.</p>' : ''}
-      ${body}
-      <footer class="mr-actions">
+      <div class="mr-actions">
         ${teacher && (text || saved) ? `<div class="mr-source"><span class="rp-visibility ${shared ? 'rp-shared' : ''}">${status}</span>전달한 피드백 ${period.entries.length}건</div>` : ''}
-        ${props.staff ? '<span class="mr-source">강사가 공유한 수업 기록 기준</span>' : ''}
+        ${props.staff ? period.published
+          ? '<span class="mr-source"><span class="rp-visibility rp-shared">학부모 공개본</span>강사가 공개한 최종본</span>'
+          : '<span class="mr-source">공유된 수업 기록으로 작성한 초안</span>' : ''}
         ${saved ? button('delete','저장본 삭제','ghost') : ''}
         ${text ? button('copy','글 복사','ghost') : ''}
         ${text || documentData.records.length ? button('pdf','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>PDF 다운로드',teacher?'secondary':'primary') : ''}
         ${canWrite ? button('edit', saved && !stale ? '편집 · 공개 설정' : '검토하고 저장','primary') : ''}
-      </footer>
-    </article>${summary}`);
+      </div>
+      <div class="mr-paper">
+        <header class="mr-heading">
+          <div class="mr-mast"><img src="/munsayu.avif" width="800" height="172" alt="문해와 사유"><time>${range(period)}</time></div>
+          <h3>${esc(student.name)} 학생의 성장 리포트</h3>
+          <div class="mr-course"><b>${esc(course.title)}</b><span>${periodName(period)}</span></div>
+        </header>
+        ${stale ? '<p class="mr-warning">전달한 피드백이 바뀌어 이전 글의 공개를 중단했습니다. 새 초안을 확인한 뒤 저장해 주세요.</p>' : ''}
+        ${insight ? `<section class="mr-insight"><h4><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3h12a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-6l-6 4v-4a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Z"/><path stroke="white" stroke-dasharray="0 5" stroke-width="2.5" stroke-linecap="round" d="M7 11h11"/></svg>성장 한 줄 요약</h4><p>${esc(insight)}</p></section>` : ''}
+        ${indicators(documentData,scores,teacher)}
+        ${summary}
+        ${teacher && scores.some(r=>r.assessment && !r.assessment.shared) ? '<p class="mr-private">PDF와 학부모·실무자 화면에는 공개한 점수만 표시됩니다.</p>' : ''}
+        ${body}
+        ${files ? `<div class="mr-files"><h4>첨삭 파일</h4><div>${files}</div></div>` : ''}
+      </div>
+    </article>`);
   }
 
   function current() {
@@ -177,7 +204,7 @@ export function makeMonthlyUI({ esc, get, openDialog, confirmDelete, change, can
         ${saved && !same ? button('previous','이전 글 불러오기','ghost') : ''}
         ${draft ? button('generate','초안으로 되돌리기','ghost') : ''}</div>
         <label class="ae-share"><input type="checkbox" name="monthlyShare" ${same && saved.shared ? 'checked' : ''}>학부모 리포트에 공개</label>
-        <p>학부모 화면과 PDF에는 공개한 평가 점수만 표시됩니다.</p>
+        <p>공개하면 실무자도 같은 글과 이 기간의 첨삭을 볼 수 있습니다. PDF에는 공개한 점수만 포함됩니다.</p>
       </div>`, persist);
     const editor = document.querySelector('#editor .mr-editor');
     if (!editor) return;
@@ -206,7 +233,6 @@ export function makeMonthlyUI({ esc, get, openDialog, confirmDelete, change, can
       el.disabled = true;
       el.setAttribute('aria-busy','true');
       try {
-        const {downloadMonthly} = await import('./monthly-pdf.js');
         if (documentData === currentReport && el.isConnected) await downloadMonthly(currentReport);
       } finally {
         el.disabled = false;

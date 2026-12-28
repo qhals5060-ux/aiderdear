@@ -275,15 +275,41 @@ service cloud.firestore {
     function rowId(id) {
       return id is string && id.matches('^[A-Za-z0-9_-]{1,100}$');
     }
+    // The family projection contains other records and a private connection
+    // key. Staff only receive the separate set of published periods.
+    match /staffReports/{key} {
+      function validReport(p) {
+        return owner(p.ownerId) && rowId(p.studentId)
+          && key == p.ownerId + '~' + p.studentId
+          && p.keys().hasOnly(['ownerId','studentId','studentName','teacherName','teacherEmail','periods','fileIds'])
+          && p.teacherEmail == request.auth.token.email && p.teacherName is string && p.teacherName.size() <= 100
+          && p.studentName is string && p.studentName.size() > 0 && p.studentName.size() <= 100
+          && p.periods is list && p.periods.size() > 0 && p.periods.size() <= 10000
+          && p.fileIds is list && p.fileIds.size() <= 500;
+      }
+      allow get, list: if staff();
+      allow create: if validReport(request.resource.data);
+      allow update: if validReport(request.resource.data)
+        && resource.data.ownerId == request.resource.data.ownerId
+        && resource.data.studentId == request.resource.data.studentId;
+      allow delete: if owner(resource.data.ownerId);
+    }
     match /staffLessons/{itemId} {
       function validCourse(c) {
         return c is map && c.keys().hasOnly(['id','title']) && rowId(c.id)
           && c.title is string && c.title.size() > 0 && c.title.size() <= 100;
       }
+      function validLevel(n) {
+        return n is int && n >= 0 && n <= 10;
+      }
       function validVocabulary(v) {
-        return v is map && v.keys().hasOnly(['correct','total'])
+        return v is map && v.keys().hasOnly(['correct','total','basic','advanced'])
           && v.total is int && v.total >= 1 && v.total <= 9999
-          && v.correct is int && v.correct >= 0 && v.correct <= v.total;
+          && v.correct is int && v.correct >= 0 && v.correct <= v.total
+          && (!v.keys().hasAny(['basic','advanced']) || (
+             validLevel(v.get('basic',0)) && validLevel(v.get('advanced',0))
+             && v.total == (v.keys().hasAll(['basic','advanced']) ? 20 : 10)
+             && v.correct == v.get('basic',0) + v.get('advanced',0)));
       }
       function validWritingScore(n) {
         return n is int && n >= 1 && n <= 5;
@@ -371,11 +397,20 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alertId']);
       allow get, list, delete: if false;
     }
-    function staffCanDownload(uid,fileId) {
+    function lessonFile(uid,fileId,meta) {
       let grant = get(/databases/$(database)/documents/staffFileGrants/$(uid)/files/$(fileId)).data;
       let lesson = get(/databases/$(database)/documents/staffLessons/$(grant.alertId)).data;
-      let meta = get(/databases/$(database)/documents/academyOwners/$(uid)/files/$(fileId)).data;
       return grant.ownerId == uid && grant.fileId == fileId && selectedFile(grant,lesson,meta);
+    }
+    function staffCanDownload(uid,fileId) {
+      let meta = get(/databases/$(database)/documents/academyOwners/$(uid)/files/$(fileId)).data;
+      let key = uid + '~' + meta.studentId;
+      let pub = /databases/$(database)/documents/staffReports/$(key);
+      return meta.id == fileId && (
+        (exists(/databases/$(database)/documents/staffFileGrants/$(uid)/files/$(fileId))
+         && lessonFile(uid,fileId,meta))
+        || (exists(pub) && get(pub).data.ownerId == uid && get(pub).data.studentId == meta.studentId
+            && fileId in get(pub).data.fileIds));
     }
     match /academyOwners/{uid}/files/{fileId} {
       allow get: if owner(uid); allow list: if false;
@@ -506,6 +541,31 @@ service cloud.firestore {
       allow create: if staff() && validContact(request.resource.data);
       allow update, delete: if false;
     }
+    match /parkingRequests/{key} {
+      function parkingJob() {
+        let jobKey = 'parking_' + key;
+        let job = getAfter(/databases/$(database)/documents/pushJobs/$(jobKey)).data;
+        return job.kind == 'parking' && job.refId == key && job.ownerId == 'staff-shared'
+          && job.createdAt == request.time && job.status == 'pending';
+      }
+      function mine(p) {
+        let profile = familyData();
+        return p.scope == profile.ownerId + '~' + profile.studentId;
+      }
+      allow get, list: if staff() || (activeFamily() && mine(resource.data));
+      allow create: if activeFamily() && mine(request.resource.data)
+        && request.resource.data.keys().hasOnly(['id','scope','studentName','plate','createdAt','status'])
+        && rowId(key) && request.resource.data.id == key
+        && request.resource.data.studentName == familyData().studentName
+        && request.resource.data.createdAt == request.time && request.resource.data.status == 'pending'
+        && request.resource.data.plate is string
+        && request.resource.data.plate.matches('^([가-힣]{2})?[0-9]{2,3}[가-힣][0-9]{4}$') && parkingJob();
+      allow update: if staff() && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','plate','resolvedAt'])
+        && request.resource.data.status == 'done' && request.resource.data.plate == ''
+        && request.resource.data.resolvedAt == request.time;
+      allow delete: if false;
+    }
     // Relay accounts are provisioned outside the application. Clients cannot
     // grant, inspect, or remove their own relay authorization.
     function relay() {
@@ -584,12 +644,20 @@ service cloud.firestore {
         return staff() && p.ownerId == 'staff-shared' && p.familyKey == '' && !exists(ref)
           && item.id == p.refId && item.createdAt == request.time && item.teacherEmail == p.teacherEmail;
       }
+      function familyParking(p) {
+        let ref = /databases/$(database)/documents/parkingRequests/$(p.refId);
+        let item = getAfter(ref).data;
+        return activeFamily() && p.ownerId == 'staff-shared' && p.familyKey == ''
+          && !exists(ref) && item.id == p.refId && item.createdAt == request.time
+          && item.scope == familyData().ownerId + '~' + familyData().studentId;
+      }
       function finishing(p) {
         return relay() && p.status in ['pending','done']
           && p.diff(resource.data).affectedKeys().hasOnly(['status','cursor','leaseUntil','attempts','retryDevice']);
       }
       allow create: if validJob(request.resource.data)
         && ((request.resource.data.kind == 'contact' && staffContact(request.resource.data))
+            || (request.resource.data.kind == 'parking' && familyParking(request.resource.data))
             || (request.resource.data.kind in ['post','book'] && publishedBy(request.resource.data))
             || (request.resource.data.kind in ['alert','result','request'] && inboxAuthor(request.resource.data)));
       allow get, list: if relay();

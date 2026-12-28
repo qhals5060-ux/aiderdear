@@ -362,7 +362,7 @@ let familyTab = 'records',
   loginError = '';
 let useParentCode = false;
 function selectFamilyTab(id) {
-  if (!mail.isParent() || !['records','loans','feedback','attachments','report'].includes(id)) return;
+  if (!mail.isParent() || !['records','loans','feedback','attachments','report','attendance'].includes(id)) return;
   steadyPanel();
   familyTab = id;
   render();
@@ -1068,7 +1068,8 @@ async function composeFeedback(studentId = '', courseId = '') {
       if (!feedback?.trim()) throw Error('피드백을 입력해 주세요.');
       const textChanged = original?.feedback !== feedback.trim();
       const quiz = original?.assessment?.vocabulary;
-      const resultChanged = vocabulary && (quiz?.correct !== vocabulary.correct || quiz?.total !== vocabulary.total);
+      const resultChanged = vocabulary === null ? !!quiz :
+        vocabulary && ['correct','total','basic','advanced'].some(k=>quiz?.[k] !== vocabulary[k]);
       if (!textChanged && !resultChanged) return;
       const base = original || {
         id: uid(),
@@ -1086,7 +1087,11 @@ async function composeFeedback(studentId = '', courseId = '') {
         delete next.feedbackChatDate;
         delete next.feedbackSentDate;
       }
-      if (resultChanged) next.assessment = validateAssessment({ ...base.assessment, vocabulary, shared:false });
+      if (resultChanged) {
+        if (vocabulary) next.assessment = validateAssessment({ ...base.assessment, vocabulary, shared:false });
+        else if (base.assessment?.writing) next.assessment = {writing:base.assessment.writing,shared:false};
+        else delete next.assessment;
+      }
       await change('records', next);
       if (route === 'students' && chosenStudent === studentId) selectLesson(date, courseId);
     },
@@ -1578,6 +1583,7 @@ document.addEventListener(
   'change',
   safe(async (e) => {
     const t = e.target;
+    if (t.dataset.familyAttendance && mail.isParent()) return family.filterAttendance(t, mail.profile());
     if (t.id === 'personal-date' && route === 'personal') {
       plannerNotes.filter(personalTab, t.value);
       render();

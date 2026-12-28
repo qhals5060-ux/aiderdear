@@ -1,7 +1,7 @@
 import { demoData, exampleStudent } from './academy-demo.js';
 import { forLesson } from './staff-lessons.js';
 import { attachmentDate } from './academy-domain.js';
-import { classWeek, sampleInbox, entries, typeNames, messageText } from './inbox-data.js';
+import { classWeek, sampleInbox, entries, typeNames, messageText, parkingEntry, parkingRequest } from './inbox-data.js';
 import { borrowChoices, buildMessage, resolveInbox, checkBookRequest, koreaDate } from './communication.js';
 import { normalizeTitle } from './catalog.js';
 import { familyProjection } from './family-data.js';
@@ -9,6 +9,7 @@ import { queuePush, togglePush, pushState, disablePush } from './push.js';
 
 const bell =
   '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 6.5-2.5 8h17C20.5 15.5 18 15 18 9Z"/><path d="M10 20q2 3 4 0M12 2V1"/></svg>';
+const car = '<button type="button" data-inbox="parking" class="mail-bell mail-car" title="주차 요청" aria-label="주차 요청"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10 6 5.5A2 2 0 0 1 8 4h8a2 2 0 0 1 2 1.5l2 4.5m-16 0h16l1.5 2.5v5H2.5v-5zM3 17.5V20h3v-2.5m12 0V20h3v-2.5M6 14h1m10 0h1M2 8.5l2 1.5m16 0 2-1.5"/></svg></button>';
 const button = (label, action, attrs = '', cls = 'secondary') =>
   `<button type="button" class="btn small ${cls}" data-inbox="${action}" ${attrs}>${label}</button>`;
 const fmt = (stamp) =>
@@ -24,6 +25,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     stop = [],
     messages = [],
     contacts = [],
+    parking = [],
     posts = [],
     books = [],
     parentDemo = false,
@@ -40,7 +42,9 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
   let practice, examples = [];
   const withExamples = () => get().mode === 'cloud' && exampleStudent(student('sample-student'));
   const starter = () => withExamples() && !student('sample-student').parentKey;
-  const list = () => entries(withExamples() ? [...messages, ...examples] : messages, posts, books, parent(), contacts);
+  const list = () => entries(withExamples() ? [...messages, ...examples] : messages, posts, books, parent(), contacts)
+    .concat(parent() || get().mode === 'staff' ? parking.map(r=>parkingEntry(r,parent())) : [])
+    .sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const unread = () => list().filter((m) => m.inbound && !seen.has(m.key));
   const dialog = document.createElement('dialog');
   dialog.className = 'mailbox';
@@ -129,6 +133,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     dialog.replaceChildren();
     messages = [];
     contacts = [];
+    parking = [];
     practice = withExamples() ? demoData() : null;
     examples = practice ? sampleInbox().map(row=>({...row, example:true})) : [];
     books = [];
@@ -164,6 +169,18 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
         if (token === accountSeq) feed(rows);
       }, fail),
     );
+    if (s.mode === 'parent' || s.mode === 'staff') {
+      let received = false;
+      stop.push(store.watchParking(rows => {
+        if (token !== accountSeq) return;
+        const known = new Set(parking.map(p=>p.id+'~'+p.status));
+        parking = rows;
+        if (received && rows.some(p => !known.has(p.id+'~'+p.status) && (parent() ? p.status === 'done' : p.status === 'pending')))
+          toast(parent() ? '주차 요청이 처리되었습니다.' : '학부모 주차 요청이 도착했습니다.');
+        received = true;
+        refresh();
+      },fail));
+    }
     if (s.mode === 'cloud' || s.mode === 'staff') {
       let ready = false;
       stop.push(store.watchContacts((rows) => {
@@ -202,12 +219,23 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
   }
   function familyProps() {
     return {
-      bell: `<span data-bell-slot>${bellView()}</span>`,
+      bell: `${car}<span data-bell-slot>${bellView()}</span>`,
       preview: demo(),
       tools: `<div class="mail-family-tools">${button('강사에게 요청 보내기', 'request', '', 'primary')}${button('도서 대출 신청', 'borrow')}${button('반납 신청', 'return')}${button('신청 내역', 'out', '', 'ghost')}</div>`,
     };
   }
   function card(m) {
+    if (m.kind === 'parking') {
+      const pending = m.status === 'pending', staff = get().mode === 'staff';
+      const fresh = m.inbound && !seen.has(m.key);
+      const attrs = `data-key="${esc(m.key)}"`;
+      return `<article class="mail-card mail-parking ${fresh?'is-new':''}">
+        <div class="mail-line"><strong>주차 요청</strong><span>${pending?'접수':'처리 완료'}</span><time>${fmt(m.date)}</time></div>
+        <div class="mail-from">${esc(m.studentName)} 학생</div><b class="mail-title">${esc(m.body)}</b>
+        <div class="mail-actions">${fresh?button('읽음','read',attrs,'ghost'):''}
+          ${staff && pending?button('처리 완료','parking-done',attrs,'primary'):''}</div>
+      </article>`;
+    }
     const contact = m.kind === 'contact',
       s = contact ? null : student(m.studentId),
       from = contact && m.outgoing ? '받는 강사 · ' + esc(m.teacherEmail) : parent()
@@ -508,6 +536,29 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       else if (name === 'read' && m) mark([m]);
       else if (name === 'close' || name === 'student') dialog.close();
       else if (name === 'back' && !details.querySelector('form')?.dataset.busy) details.close();
+      else if (name === 'parking' && parent()) {
+        form('주차 요청',`<div class="mail-context">${esc(profile().studentName)} 학생</div>
+          <label>차량번호<input type="text" name="plate" autocomplete="off" maxlength="16" required placeholder="예) 123가4567"></label>
+          <p class="parking-note">학원 실무자에게 전달되며 처리 완료 후 차량번호는 삭제됩니다.</p>`,
+          '주차 요청 보내기', async ({plate})=>{
+            const item = parkingRequest(profile(),plate,crypto.randomUUID());
+            if (parking.some(row=>row.status==='pending' && row.plate===item.plate)) throw Error('이미 접수된 차량번호입니다.');
+            if (demo()) {
+              parking.unshift({...item,createdAt:new Date().toISOString()});
+              return '예시 주차 요청을 저장했습니다. 실제로 전송되지 않습니다.';
+            }
+            await store.requestParking(item.plate);
+            return '실무자에게 주차 요청을 보냈습니다.';
+          });
+      }
+      else if (name === 'parking-done' && m?.kind === 'parking' && get().mode === 'staff' && m.status === 'pending') {
+        const token = accountSeq;
+        el.disabled = true;
+        try {
+          await store.finishParking(m.id);
+          if (token === accountSeq) { mark([m]); toast('주차 요청을 처리했습니다.'); }
+        } finally { el.disabled = false; }
+      }
       else if (name === 'post' && m) {
         mark([m]);
         dialog.close();

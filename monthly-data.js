@@ -1,4 +1,5 @@
-import { validDate } from './academy-domain.js';
+import { attachmentDate, validDate } from './academy-domain.js';
+import { sharedAssessment } from './assessments.js';
 
 const dayMs = 86400000;
 const dateAt = (anchor, days) => new Date(anchor + days * dayMs).toISOString().slice(0, 10);
@@ -70,4 +71,75 @@ export function publishedPeriods(student, course, records) {
       results.push({ startWeek, startDate, endDate, text: saved.text });
   }
   return results;
+}
+
+// Corrections are stored by student and lesson day. Do not guess the course
+// when a multi-course student has no matching lesson that day.
+export function monthFiles(student, courseId, period, records, attachments) {
+  const dates = new Set(records.filter(row => row.studentId === student.id && row.courseId === courseId)
+    .map(row => row.date));
+  return (attachments || []).flatMap(file => {
+    if (file.studentId !== student.id || (file.courseId && file.courseId !== courseId)) return [];
+    const lessonDate = attachmentDate(file);
+    if (!lessonDate || lessonDate < period.startDate || lessonDate > period.endDate ||
+        (!file.courseId && !dates.has(lessonDate) && student.courseIds.length !== 1)) return [];
+    const {id,name,type,size} = file;
+    return [{id,name,type,size,lessonDate}];
+  }).sort((a,b) => a.lessonDate.localeCompare(b.lessonDate) || a.id.localeCompare(b.id));
+}
+
+// A single staff document per instructor/student keeps withdrawal, text,
+// file access and the public score series in sync in the family transaction.
+export function staffPublications(user, data) {
+  const docs = new Map();
+  for (const student of data.students) {
+    if (!student.monthlyReports?.some(r => r.shared)) continue;
+    const periods = [];
+    for (const course of data.courses) {
+      if (!student.courseIds.includes(course.id)) continue;
+      for (const report of publishedPeriods(student,course,data.records)) {
+        const records = [], lessons = [];
+        for (const row of data.records) {
+          if (row.studentId !== student.id || row.courseId !== course.id ||
+              row.date < report.startDate || row.date > report.endDate) continue;
+          lessons.push({date:row.date,attendance:row.attendance || 'unmarked',homework:row.homework || 'unmarked',exam:row.exam || 'unmarked'});
+          const assessment = sharedAssessment(row.assessment);
+          if (assessment) records.push({date:row.date,courseId:course.id,assessment});
+        }
+        periods.push({...report, courseId:course.id, courseTitle:course.title,
+          lessons:lessons.sort((a,b)=>a.date.localeCompare(b.date)),
+          records:records.sort((a,b)=>a.date.localeCompare(b.date)),
+          attachments:monthFiles(student,course.id,report,data.records,data.attachments)});
+      }
+    }
+    if (periods.length) docs.set(user.uid + '~' + student.id, {
+      ownerId:user.uid, studentId:student.id, studentName:student.name,
+      teacherName:(user.name || '강사').slice(0,100), teacherEmail:user.email,
+      periods, fileIds:[...new Set(periods.flatMap(p=>p.attachments.map(file=>file.id)))],
+    });
+  }
+  return docs;
+}
+
+export function staffReportChanges(user,before,after) {
+  const old = staffPublications(user,before), next = staffPublications(user,after);
+  const changes = [];
+  for (const key of old.keys()) if (!next.has(key)) changes.push({key,remove:true});
+  for (const [key,value] of next) {
+    if (JSON.stringify(old.get(key)) !== JSON.stringify(value)) changes.push({key,value});
+  }
+  return changes;
+}
+
+export function readStaffPublication(doc) {
+  const {ownerId,studentId,studentName,teacherName,teacherEmail,periods} = doc.data();
+  if (doc.id !== ownerId + '~' + studentId || !Array.isArray(periods)) return [];
+  return periods.flatMap(p => {
+    if (!p || typeof p.text !== 'string' || !p.text.trim() || typeof p.courseId !== 'string' ||
+        typeof p.courseTitle !== 'string' || !validDate(p.startDate) || !validDate(p.endDate) ||
+        !Number.isSafeInteger(p.startWeek) || p.startWeek < 1 || p.startWeek % 4 !== 1) return [];
+    const {startWeek,startDate,endDate,courseId,courseTitle,text,records,attachments,lessons} = p;
+    return [{ownerId,studentId,studentName,teacherName,teacherEmail,
+      startWeek,startDate,endDate,courseId,courseTitle,text,records,attachments,lessons}];
+  });
 }

@@ -1,11 +1,13 @@
-import { validateAssessment, writingLabels } from './assessments.js';
+import { validateAssessment, vocabularyLevels, writingLabels } from './assessments.js';
 
 const textOf = (n) => n ?? '';
 export function assessmentFromForm(form) {
   const correct = form.get('correct')?.trim() || '', total = form.get('total')?.trim() || '';
   const writing = writingLabels.map((_,i) => form.get('axis'+i));
   const a = { shared:form.has('shareAssessment') };
-  if (correct || total) {
+  const split = vocabularyLevels(form.get('basic'),form.get('advanced'));
+  if (split) a.vocabulary = split;
+  else if (correct || total) {
     if(!/^\d{1,4}$/.test(correct) || !/^\d{1,4}$/.test(total))
       throw Error('어휘 정답 수와 전체 문항 수를 모두 입력해 주세요.');
     a.vocabulary={correct:Number(correct),total:Number(total)};
@@ -15,15 +17,18 @@ export function assessmentFromForm(form) {
 }
 
 function fields(a) {
+  const v=a?.vocabulary, legacy=v && v.basic===undefined && v.advanced===undefined;
   return `<div class="ae-head"><strong>어휘 퀴즈</strong><output class="ae-rate" aria-live="polite"></output>
     <button type="button" data-clear="quiz">지우기</button></div>
-    <div class="ae-quiz">${[['correct','정답 수'],['total','전체 문항 수']].map(([key,label])=>
-      `<label>${label}<input type="text" inputmode="numeric" name="${key}" maxlength="4" value="${textOf(a?.vocabulary?.[key])}" placeholder="${key==='total'?'20':'18'}" autocomplete="off"></label>`).join('')}</div>
+    <div class="ae-quiz">
+    ${legacy ? `<div class="ae-legacy"><input type="hidden" name="correct" value="${v.correct}"><input type="hidden" name="total" value="${v.total}">기존 점수 ${v.correct}/${v.total} · 새 점수를 입력하면 교체됩니다.</div>` : ''}
+    ${[['basic','기본'],['advanced','심화']].map(([key,label])=>
+      `<label>${label} 정답 수<span class="ae-level"><input type="text" inputmode="numeric" name="${key}" maxlength="2" value="${textOf(v?.[key])}" placeholder="미응시" autocomplete="off"><span>/ 10</span></span></label>`).join('')}</div>
     <div class="ae-head"><strong>작문 평가</strong><small>항목별 5점 만점</small><button type="button" data-clear="writing">지우기</button></div>
     <div class="ae-scores">${writingLabels.map((label,i)=>`<div role="radiogroup" aria-label="${label}"><span>${label}</span>
       ${[1,2,3,4,5].map(n=>`<label><input type="radio" name="axis${i}" value="${n}" aria-label="${label} ${n}점" ${a?.writing?.[i]===n?'checked':''}><span>${n}</span></label>`).join('')}</div>`).join('')}</div>
     <label class="ae-share"><input type="checkbox" name="shareAssessment" ${a?.shared?'checked':''}>학부모 리포트에 공개</label>
-    <p class="ae-note">공개한 점수는 수업 알림을 보낼 때 실무자에게도 공유됩니다.</p>`;
+    <p class="ae-note">공개한 점수는 수업 알림과 공개한 월간 리포트에서 실무자도 볼 수 있습니다.</p>`;
 }
 
 export function openAssessment({s,courses,cid,date,find,save,openDialog,esc}) {
@@ -51,11 +56,11 @@ export function openAssessment({s,courses,cid,date,find,save,openDialog,esc}) {
   const lesson=root.querySelector('[name="date"]'), course=root.querySelector('[name="courseId"]');
   function showRate(){
     document.querySelector('#dialog-error').hidden=true;
-    const correct=root.querySelector('[name="correct"]').value.trim();
-    const total=root.querySelector('[name="total"]').value.trim();
-    const valid=/^\d+$/.test(correct)&&/^\d+$/.test(total)&&Number(total)>0;
-    root.querySelector('.ae-rate').textContent=valid&&Number(correct)<=Number(total)
-      ? Number((Number(correct)*100/Number(total)).toFixed(1))+'%' : '';
+    const output=root.querySelector('.ae-rate');
+    try {
+      const v=vocabularyLevels(root.querySelector('[name="basic"]').value,root.querySelector('[name="advanced"]').value);
+      output.textContent=v ? v.correct+'/'+v.total+' · '+Number((v.correct*100/v.total).toFixed(1))+'%' : '';
+    } catch { output.textContent='각 0~10개'; }
   }
   function load(){
     currentDay=lesson.value;
@@ -79,7 +84,10 @@ export function openAssessment({s,courses,cid,date,find,save,openDialog,esc}) {
     const clear=e.target.closest('[data-clear]');
     if(!clear) return;
     if(clear.dataset.clear==='writing') content.querySelectorAll('[type=radio]').forEach(n=>n.checked=false);
-    else content.querySelectorAll('.ae-quiz input').forEach(n=>n.value='');
+    else {
+      content.querySelector('.ae-legacy')?.remove();
+      content.querySelectorAll('.ae-quiz input').forEach(n=>n.value='');
+    }
     dirty=true;
     showRate();
   });

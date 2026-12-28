@@ -135,6 +135,7 @@ export function makeRecords(ctx) {
     if (studentTab === 'feedback' || studentTab === 'attachments') return lessonView(s, cid, records, recordDate);
     if (studentTab === 'loans') return loanView(s);
     if (studentTab === 'report') return (ctx.reportPanel || reportView)({
+      attachments:data().attachments.filter(a => a.studentId === s.id),
       student:s, records, courses:s.courseIds.map(course).filter(Boolean), teacher:true, courseId:cid, date:recordDate,
     });
     return learningView(s, cid, recordDate, records);

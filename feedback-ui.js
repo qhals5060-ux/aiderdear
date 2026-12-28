@@ -4,8 +4,8 @@ import {
   feedbackPreferences,
   feedbackStyles,
   feedbackLengths,
-  validateQuiz,
 } from './feedback-text.js';
+import { vocabularyLevels } from './assessments.js';
 
 const esc = (value) =>
   String(value ?? '').replace(
@@ -19,7 +19,20 @@ const today = () => {
 let activeTool,
   serial = 0;
 
-const sameQuiz = (a, b) => a?.correct === b?.correct && a?.total === b?.total;
+const sameQuiz = (a, b) => a?.correct === b?.correct && a?.total === b?.total &&
+  a?.basic === b?.basic && a?.advanced === b?.advanced;
+
+// Never infer a level from a legacy total, even if it was 10 or 20.
+function readQuiz(d) {
+  const saved = d.storedQuiz;
+  const legacy = saved && saved.basic == null && saved.advanced == null;
+  try {
+    const value = vocabularyLevels(d.quizBasic, d.quizAdvanced) || (legacy ? saved : undefined);
+    return { value, changed: !sameQuiz(saved, value), legacy, error: '' };
+  } catch (error) {
+    return { error: error.message, legacy };
+  }
+}
 
 /** All text stays in this dialog until save({studentId, courseId, date, feedback, vocabulary?}).
  * existing(sid,cid,date) is synchronous. Saving never changes feedbackSent here.
@@ -58,7 +71,6 @@ export function openFeedbackTool({
     }
   }
   const blankLesson = () => ({
-    quizTotal: '',
     summary: '',
     core: false,
     flare: false,
@@ -86,27 +98,17 @@ export function openFeedbackTool({
   dialog.setAttribute('aria-labelledby', `${id}-title`);
   const courseTitle = () => courses.find((c) => c.id === common.courseId)?.title || '';
   const roster = () => (single ? [single] : students.filter((s) => s.courseIds.includes(common.courseId)));
-  // A class can include make-up quizzes of different lengths on the same day.
   function loadLesson() {
-    let session = lessons.get(sessionKey());
-    if (!session) {
-      const totals = new Set(roster().map((s) =>
-        existing(s.id, common.courseId, common.date)?.assessment?.vocabulary?.total,
-      ).filter((total) => total != null));
-      session = { ...blankLesson(), mixedTotals: totals.size > 1 };
-      if (totals.size === 1) session.quizTotal = String([...totals][0]);
-    }
-    Object.assign(common, session);
+    Object.assign(common, lessons.get(sessionKey()) || blankLesson());
     for (const field of lessonFields) syncCommon(field);
   }
-  const totalFor = (d) => common.quizTotal || (common.mixedTotals ? String(d.storedQuiz?.total ?? '') : '');
   const chosen = () => {
     if (!selections.has(common.courseId)) selections.set(common.courseId, new Set(roster().map((s) => s.id)));
     return selections.get(common.courseId);
   };
   const currentStudents = () => roster().filter((s) => chosen().has(s.id));
   const draftKey = (sid, cid = common.courseId, day = common.date) => JSON.stringify([sid, cid, day]);
-  const dirty = (d) => d.text !== d.baseline;
+  const dirty = (d) => d.text !== d.baseline || readQuiz(d).changed;
   const unsaved = () => [...drafts.values()].filter((d) => dirty(d) || d.optionsChanged).length;
   const getDraft = (sid) => {
     const key = draftKey(sid);
@@ -126,7 +128,8 @@ export function openFeedbackTool({
         manual: !!stored,
         pending: false,
         optionsChanged: false,
-        quizCorrect: String(quiz?.correct ?? ''),
+        quizBasic: String(quiz?.basic ?? ''),
+        quizAdvanced: String(quiz?.advanced ?? ''),
         storedQuiz: quiz ? { ...quiz } : undefined,
         shared: record?.assessment?.shared === true,
         homework: record?.homework === 'done' ? '완료' : record?.homework === 'missing' ? '미완료' : '',
@@ -154,11 +157,8 @@ export function openFeedbackTool({
   <label>수업일<input type="date" data-feedback-common="date" value="${esc(common.date)}" required aria-label="피드백 수업일"></label>
   <label>강사 성명<input data-feedback-common="teacher" maxlength="80" value="${esc(common.teacher)}" placeholder="성까지 입력"></label>
   <label>지점 · 교실<input data-feedback-common="branch" maxlength="100" placeholder="분당"></label>
-  <label class="feedback-summary">숙제 · 시험 공통 안내<textarea data-feedback-common="summary" rows="1" maxlength="2000" placeholder="예) 다음 주에는 한자와 어휘 시험을 봅니다."></textarea></label>
-  <label>어휘 퀴즈 전체 문항 수<input type="text" inputmode="numeric" data-feedback-common="quizTotal" maxlength="4" placeholder="예) 20"></label>
-  <label>목표 분량<select data-feedback-common="targetLength">${feedbackLengths.map((n) => `<option value="${n}" ${n === common.targetLength ? 'selected' : ''}>약 ${n}자</option>`).join('')}</select></label>
-  <p class="feedback-full feedback-warning" data-quiz-total-error role="alert" hidden></p>
-  <p class="feedback-full feedback-report-hint" data-quiz-hint></p>
+  <label class="feedback-summary">숙제 · 시험 공통 안내<textarea data-feedback-common="summary" rows="1" maxlength="2000" placeholder="예) 다음 주 한자 시험이 있습니다."></textarea></label>
+  <label class="feedback-target">목표 분량<select data-feedback-common="targetLength">${feedbackLengths.map((n) => `<option value="${n}" ${n === common.targetLength ? 'selected' : ''}>약 ${n}자</option>`).join('')}</select></label>
   <div class="feedback-full feedback-notices feedback-styles" role="group" aria-label="문체 복수 선택">
     <strong>문체</strong>
     ${Object.entries(feedbackStyles).map(([key, label]) =>
@@ -213,14 +213,17 @@ export function openFeedbackTool({
     return `<fieldset class="feedback-tag-section"><legend>${title} <span data-feedback-count="${kind}"></span></legend>${body}</fieldset>`;
   }
   function results(d) {
+    const quizField = (label, key) => `<label>어휘 ${label} 정답 수<span class="feedback-score">
+      <input type="text" inputmode="numeric" data-feedback-option="${key}" value="${esc(d[key])}" placeholder="미응시" aria-label="어휘 ${label} 정답 수, 10문항">
+      <span data-quiz-denominator>/ 10</span>
+    </span></label>`;
     return `<div class="feedback-results">
-      <label>어휘 퀴즈 정답 수<span class="feedback-score">
-        <input type="text" inputmode="numeric" maxlength="4" data-feedback-option="quizCorrect" value="${esc(d.quizCorrect)}" placeholder="예) 18"><span data-quiz-denominator></span>
-      </span></label>
-      <label>시험 점수 · 결과<input data-feedback-option="exam" value="${esc(d.exam)}" maxlength="300" placeholder="예) 90/100"></label>
+      ${quizField('기본', 'quizBasic')}${quizField('심화', 'quizAdvanced')}
+      <p class="feedback-full feedback-report-hint" data-quiz-hint></p>
       <p class="feedback-full feedback-warning" data-quiz-error role="alert" hidden></p>
       <p class="feedback-full feedback-warning" data-quiz-private hidden>바뀐 어휘 결과를 저장하면 이 수업의 평가가 비공개로 바뀝니다.</p>
-      <label class="feedback-full">숙제 수행<input data-feedback-option="homework" maxlength="400" value="${esc(d.homework)}" placeholder="예) 빠짐없이 해 옴, 오답까지 꼼꼼히 정리"></label>
+      <label>다른 시험 점수 · 결과<input data-feedback-option="exam" value="${esc(d.exam)}" maxlength="300" placeholder="예) 90/100"></label>
+      <label>숙제 수행<input data-feedback-option="homework" maxlength="400" value="${esc(d.homework)}" placeholder="예) 성실히 완료"></label>
     </div>`;
   }
   function renderCards() {
@@ -251,20 +254,6 @@ export function openFeedbackTool({
       else refreshCard(s.id);
     }
     updateFooter();
-  }
-  function quizError(correct, total = common.quizTotal) {
-    try {
-      validateQuiz(correct, total);
-      return '';
-    } catch (error) {
-      return error.message;
-    }
-  }
-  function quizResult(d) {
-    const total = totalFor(d).trim();
-    return total && d.quizCorrect.trim() && !quizError(d.quizCorrect, total)
-      ? { correct: Number(d.quizCorrect), total: Number(total) }
-      : undefined;
   }
   function displayWarning(node, error) {
     node.textContent = error;
@@ -321,15 +310,18 @@ export function openFeedbackTool({
       const count = group.querySelectorAll('[aria-pressed="true"]').length;
       group.querySelector('.feedback-group-count').textContent = count ? ` · ${count}개` : '';
     }
-    const total = totalFor(d);
-    const error = quizError(d.quizCorrect, total);
-    const totalError = quizError('');
-    const quiz = quizResult(d);
-    card.querySelector('[data-quiz-private]').hidden = !d.shared || !quiz || sameQuiz(quiz, d.storedQuiz);
-    displayWarning(card.querySelector('[data-quiz-error]'), totalError ? '' : error);
-    card.querySelector('[data-quiz-denominator]').textContent = total && !totalError ? '/ ' + total : '개';
-    card.querySelector('[data-feedback-option="quizCorrect"]').setAttribute('aria-invalid',String(!!error));
-    if (error) state.textContent = '퀴즈 확인';
+    const { value, changed, error, legacy } = readQuiz(d);
+    card.querySelector('[data-quiz-private]').hidden = !d.shared || !changed;
+    card.querySelector('[data-quiz-hint]').textContent = legacy
+      ? `기존 어휘 점수 ${d.storedQuiz.correct}/${d.storedQuiz.total} · 기본 또는 심화를 입력하면 기존 점수를 교체합니다.`
+      : changed && !value ? '저장하면 이 수업의 어휘 점수가 삭제됩니다.'
+      : '응시한 시험만 입력하세요. 정답이 없으면 0을 입력하세요.';
+    displayWarning(card.querySelector('[data-quiz-error]'), error);
+    for (const field of ['quizBasic', 'quizAdvanced']) {
+      const invalid = !!error && !!readQuiz({ [field]: d[field] }).error;
+      card.querySelector(`[data-feedback-option="${field}"]`).setAttribute('aria-invalid', String(invalid));
+    }
+    if (error) state.textContent = '어휘 점수 확인';
     for (const node of card.querySelectorAll('button,input,select,textarea')) node.disabled = d.busy;
     card.querySelector('[data-feedback-save]').disabled = d.busy || !!error || !d.text.trim() || !common.courseId;
     for (const node of card.querySelectorAll('[data-feedback-action="copy"],[data-feedback-action="regenerate"]'))
@@ -350,7 +342,8 @@ export function openFeedbackTool({
     const d = getDraft(sid),
       s = students.find((row) => row.id === sid);
     if (!s) return;
-    if (quizError(d.quizCorrect, totalFor(d))) {
+    const quiz = readQuiz(d);
+    if (quiz.error) {
       d.confirm = '';
       refreshCard(sid);
       return;
@@ -371,8 +364,10 @@ export function openFeedbackTool({
         branch: common.branch,
         course: courseTitle(),
         summary: common.summary,
-        quizTotal: totalFor(d),
-        quizCorrect: d.quizCorrect,
+        quizBasic: quiz.value?.basic,
+        quizAdvanced: quiz.value?.advanced,
+        quizCorrect: quiz.value?.correct,
+        quizTotal: quiz.value?.total,
         homework: d.homework,
         exam: d.exam,
         attitude: d.attitude,
@@ -406,15 +401,6 @@ export function openFeedbackTool({
     const input = dialog.querySelector(`[data-feedback-common="${field}"]`);
     if (input.type === 'checkbox') input.checked = common[field];
     else input.value = common[field];
-    if (field === 'quizTotal') {
-      const error = quizError('');
-      displayWarning(dialog.querySelector('[data-quiz-total-error]'), error);
-      input.setAttribute('aria-invalid',String(!!error));
-      input.placeholder = common.mixedTotals ? '학생별 문항 수 유지' : '예) 20';
-      dialog.querySelector('[data-quiz-hint]').textContent =
-        (common.mixedTotals ? '학생별 문항 수가 다릅니다. 위에 입력하면 공통으로 적용됩니다. ' : '') +
-        '전체 문항 수와 정답 수를 함께 입력하면 저장 시 어휘 리포트에 반영됩니다.';
-    }
     if (field === 'other') {
       input.setAttribute('aria-expanded', String(common.other));
       dialog.querySelector('[data-feedback-common="notice"]').hidden = !common.other;
@@ -432,7 +418,7 @@ export function openFeedbackTool({
         toast('수업일을 선택해 주세요.', true);
         return;
       }
-      lessons.set(sessionKey(), Object.fromEntries([...lessonFields, 'mixedTotals'].map((key) => [key, common[key]])));
+      lessons.set(sessionKey(), Object.fromEntries(lessonFields.map((key) => [key, common[key]])));
       common[field] = value;
       loadLesson();
       renderPicker();
@@ -440,7 +426,6 @@ export function openFeedbackTool({
       return;
     }
     common[field] = value;
-    if (field === 'quizTotal') syncCommon(field);
     if (field === 'other') {
       syncCommon('other');
       if (value) dialog.querySelector('[data-feedback-common="notice"]').focus();
@@ -461,10 +446,7 @@ export function openFeedbackTool({
     }
     for (const s of currentStudents()) {
       const d = getDraft(s.id);
-      if (field === 'quizTotal') {
-        if (d.quizCorrect.trim()) changedOptions(s.id);
-        else refreshCard(s.id);
-      } else if (!d.text && (preference || (field === 'other' && !common.notice.trim()))) refreshCard(s.id);
+      if (!d.text && (preference || (field === 'other' && !common.notice.trim()))) refreshCard(s.id);
       else generate(s.id);
     }
   }
@@ -476,12 +458,12 @@ export function openFeedbackTool({
       toast('피드백 내용을 입력해 주세요.', true);
       return;
     }
-    const error = quizError(d.quizCorrect, totalFor(d));
+    const { value, changed, error } = readQuiz(d);
     if (error) return toast(error, true);
     const record = existing(sid, d.cid, d.date);
     const stored = record?.feedback || '';
-    const vocabulary = quizResult(d);
-    if (stored !== d.baseline || (vocabulary && !sameQuiz(d.storedQuiz, record?.assessment?.vocabulary))) {
+    if (stored !== d.baseline || !sameQuiz(d.storedQuiz, record?.assessment?.vocabulary) ||
+        (changed && d.shared !== (record?.assessment?.shared === true))) {
       d.confirm = '';
       refreshCard(sid);
       return toast('수업 기록이 변경되었습니다. 작성한 글을 복사한 뒤 다시 열어 주세요.', true);
@@ -495,17 +477,17 @@ export function openFeedbackTool({
     d.confirm = '';
     refreshCard(sid);
     try {
-      await save({ studentId: sid, courseId: d.cid, date: d.date, feedback, ...(vocabulary ? { vocabulary } : {}) });
-      if (vocabulary) {
-        if (!sameQuiz(d.storedQuiz, vocabulary)) d.shared = false;
-        d.storedQuiz = { ...vocabulary };
+      await save({ studentId: sid, courseId: d.cid, date: d.date, feedback, ...(changed ? { vocabulary: value ?? null } : {}) });
+      if (changed) {
+        d.shared = false;
+        d.storedQuiz = value;
       }
       d.baseline = feedback;
       d.text = feedback;
       d.manual = true;
       d.pending = false;
       d.optionsChanged = false;
-      toast(vocabulary ? '피드백과 어휘 평가를 저장했습니다.' : '피드백을 저장했습니다.');
+      toast(changed ? '피드백과 어휘 평가를 저장했습니다.' : '피드백을 저장했습니다.');
     } catch (error) {
       toast(error.message || '저장하지 못했습니다. 작성한 글은 이 창에 남아 있습니다.', true);
     } finally {
@@ -558,7 +540,7 @@ export function openFeedbackTool({
       refreshCard(sid);
     } else if (el.hasAttribute('data-tag-search')) {
       filterTags(el.closest('[data-feedback-card]'), el.value);
-    } else if (['extra','quizCorrect','homework','exam'].includes(el.dataset.feedbackOption)) {
+    } else if (['extra','quizBasic','quizAdvanced','homework','exam'].includes(el.dataset.feedbackOption)) {
       d[el.dataset.feedbackOption] = el.value;
       changedOptions(sid);
     }

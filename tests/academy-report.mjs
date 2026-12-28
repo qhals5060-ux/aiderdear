@@ -19,6 +19,14 @@ test('Empty assessment clears scores, zero correct is saved privately and partia
     {shared:true,writing:[5,4,3,2,1]});
 });
 
+test('Ten-question vocabulary levels are independent and preserve zero attempts',()=>{
+  assert.deepEqual(read({basic:'0',advanced:''}).vocabulary,{basic:0,correct:0,total:10});
+  assert.deepEqual(read({advanced:8}).vocabulary,{advanced:8,correct:8,total:10});
+  assert.deepEqual(read({basic:10,advanced:6}).vocabulary,{basic:10,advanced:6,correct:16,total:20});
+  assert.equal(read({basic:'',advanced:''}),null);
+  for(const invalid of ['11','-1','2.5'])assert.throws(()=>read({advanced:invalid}),/정답 수/);
+});
+
 test('Report includes only shared numeric data for viewers, including in the filter state', () => {
   const courses = [{id:'c',title:'<test-title>'}];
   const records = [true,false].map((shared,i)=>({

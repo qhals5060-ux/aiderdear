@@ -1,3 +1,5 @@
+import { vocabularyLevels } from './assessments.js';
+
 export const choices = {
   attitude: [
     '차분·성실',
@@ -487,7 +489,15 @@ export function validateQuiz(quizCorrect, quizTotal) {
     throw Error('퀴즈 정답 수가 전체 문항 수보다 많습니다.');
 }
 
-function quizResult(correct, total) {
+function quizResult(correct, total, basic, advanced) {
+  const scores = vocabularyLevels(basic, advanced);
+  if (scores) {
+    const results = [];
+    if (scores.basic != null) results.push(`기본 10문항 중 ${scores.basic}개`);
+    if (scores.advanced != null) results.push(`심화 10문항 중 ${scores.advanced}개`);
+    return `어휘 시험에서는 ${results.join(', ')}를 맞혔습니다.`;
+  }
+  // Older results do not identify which level was taken.
   validateQuiz(correct, total);
   if (!text(correct)) return '';
   const scope = text(total) ? `${Number(total)}문제 중 ` : '';
@@ -907,6 +917,8 @@ export function makeFeedback({
   summary = '',
   quizCorrect = '',
   quizTotal = '',
+  quizBasic = '',
+  quizAdvanced = '',
   homework = '',
   exam = '',
   attitude = '',
@@ -947,7 +959,7 @@ export function makeFeedback({
   const good = selected(strengths, allowedStrengths);
   const next = selected(improvements, allowedImprovements);
   const results = [
-    quizResult(quizCorrect, quizTotal),
+    quizResult(quizCorrect, quizTotal, quizBasic, quizAdvanced),
     studyNote('과제', homework),
     studyNote('시험', exam),
   ].filter(Boolean);
