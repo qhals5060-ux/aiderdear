@@ -1,3 +1,4 @@
+import { demoData } from './academy-demo.js';
 import { familyKey, familyChanges } from './family-data.js';
 import {
   MAX_FILE_SIZE,
@@ -22,6 +23,7 @@ const FIREBASE_CONFIG = {
 };
 const DB_NAME = 'munhae-sayu-academy-v1';
 const listeners = new Set();
+const demoFiles = new Map();
 let state = { data: createInitialData(), status: 'signed-out', user: null, error: '', mode: 'none' };
 let sdkPromise,
   firebase,
@@ -311,14 +313,19 @@ async function writeCloud(data, fileChanges = [], token) {
   revision = expectedRevision + 1;
 }
 async function commit(data, fileChanges = []) {
-  if (!loaded || !['local', 'cloud'].includes(state.mode) || !['ready', 'error'].includes(state.status))
+  if (!loaded || !['local', 'cloud', 'demo'].includes(state.mode) || !['ready', 'error'].includes(state.status))
     throw new Error('먼저 기록을 정상적으로 불러와 주세요. 로그인하거나 이 기기에서 시작할 수 있습니다.');
   const next = validateData(data),
     previous = clone(state.data),
     token = generation;
   set({ data: next, status: 'saving', error: '' });
   try {
-    if (state.mode === 'local')
+    if (state.mode === 'demo') {
+      for (const edit of fileChanges) {
+        if (edit.remove) demoFiles.delete(edit.id);
+        else demoFiles.set(edit.metadata.id, new Blob(edit.chunks, { type: edit.metadata.type }));
+      }
+    } else if (state.mode === 'local')
       await localWrite(
         next,
         fileChanges.map((change) =>
@@ -337,6 +344,11 @@ async function commit(data, fileChanges = []) {
   }
 }
 async function readAttachment(metadata, familyOwner) {
+  if (state.mode === 'demo') {
+    const file = demoFiles.get(metadata.id);
+    if (!file) throw Error('미리보기 파일이 없습니다.');
+    return file;
+  }
   if (state.mode === 'local') {
     const blob = await localRead('files', metadata.id);
     if (!blob) throw new Error('이 기기에서 원본 파일을 찾을 수 없습니다.');
@@ -375,6 +387,13 @@ export const store = {
     return () => listeners.delete(listener);
   },
   async init() {
+    if (globalThis.location && new URLSearchParams(globalThis.location.search).get('preview') === '1') {
+      generation++;
+      loaded = true;
+      demoFiles.clear();
+      set({ mode: 'demo', status: 'ready', user: null, profile: null, data: demoData(), error: '' });
+      return;
+    }
     if (selectedLocal) return store.useLocal();
     set({ status: 'loading', error: '' });
     try {

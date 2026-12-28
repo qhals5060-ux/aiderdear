@@ -56,9 +56,15 @@ function timestamp(value) {
 function time(value) {
   return typeof value === 'string' && (!value || /^([01]\d|2[0-3]):[0-5]\d$/.test(value));
 }
+export function endOfClass(start) {
+  if (!start) return '';
+  if (!time(start)) throw Error('시작 시간을 확인해 주세요.');
+  const [h, m] = start.split(':');
+  return String((Number(h) + 3) % 24).padStart(2, '0') + ':' + m;
+}
 function times(row, allowMissingEnd = false) {
   if (!time(row.start) || !time(row.end)) fail('수업 시간을 확인해 주세요.');
-  if (allowMissingEnd && row.start && row.end === '') return;
+  if (allowMissingEnd && row.start && (row.end === '' || row.end === endOfClass(row.start))) return;
   if ((row.start || row.end) && (!row.start || !row.end || row.end <= row.start))
     fail('종료 시간은 시작 시간보다 늦어야 합니다.');
 }

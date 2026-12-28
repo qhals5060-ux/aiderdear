@@ -1,3 +1,4 @@
+import { endOfClass } from './academy-domain.js';
 import { familyViews } from './family.js';
 import { normalizeMobile, newFamilyCode, familyKey } from './family-data.js';
 import { makeRecords } from './records.js';
@@ -71,6 +72,16 @@ const course = (id) => data().courses.find((c) => c.id === id);
 const student = (id) => data().students.find((s) => s.id === id);
 const writable = () => snapshot.canWrite === true;
 const toast = (message, isError = false) => {
+  const tool = document.querySelector('dialog[open]:not(#editor):not(#installer)');
+  if (tool) {
+    const output = document.createElement('div');
+    output.className = 'tool-toast';
+    output.setAttribute('role', 'status');
+    output.textContent = message;
+    tool.append(output);
+    setTimeout(() => output.remove(), 2600);
+    return;
+  }
   if (isError && $('#editor').open) {
     const el = $('#dialog-error');
     el.textContent = message;
@@ -112,7 +123,7 @@ const empty = (title, body = '', action = '') =>
   `<div class="empty-state">${esc(title)}${body ? `<p>${esc(body)}</p>` : ''}${action}</div>`;
 const courseTime = (c) =>
   c.days?.length && c.start
-    ? `${c.days.map((d) => dayNames[d]).join('·')} ${c.start}${c.end ? '–' + c.end : ''}`
+    ? `${c.days.map((d) => dayNames[d]).join('·')} ${c.start}–${endOfClass(c.start)}${endOfClass(c.start) <= c.start ? ' (+1일)' : ''}`
     : '시간 미정';
 const courseOptions = (selected = '', all = '강좌 선택') =>
   `<option value="">${all}</option>${data()
@@ -327,6 +338,10 @@ function render() {
   status.hidden = !ready && !labels[snapshot.status];
   status.dataset.state = snapshot.status;
   status.textContent = labels[snapshot.status] || (snapshot.mode === 'cloud' ? '계정에 저장됨' : '기기 저장');
+  const demo = snapshot.mode === 'demo';
+  if (demo) status.hidden = true;
+  $('.gear').hidden = demo;
+  $('#demo-exit').hidden = !demo;
   $('.masthead').hidden = !ready || snapshot.mode === 'parent';
   $('#main').classList.toggle('gate', !ready);
   if (!ready) {
@@ -366,19 +381,28 @@ function render() {
         invite: snapshot.mode === 'cloud' ? family.invite : null,
       }),
     notices: () =>
-      records.posts({
-        postKind,
-        search,
-        books,
-        sharedPosts,
-        accountId: snapshot.user?.uid,
-        loading: boardStatus === 'loading',
-        error: boardError,
-      }),
-    settings: () => records.settings({ snapshot, installAction: installLink() }),
+      demo && postKind === 'library'
+        ? header('학원 교재', '<a class="btn secondary" href="#notices">공지사항</a>') +
+          '<section class="panel empty-state">교재는 로그인 후 내려받을 수 있습니다.</section>'
+        : records.posts({
+            postKind,
+            search,
+            books,
+            sharedPosts,
+            accountId: snapshot.user?.uid,
+            loading: boardStatus === 'loading',
+            error: boardError,
+          }),
+    settings: () =>
+      demo
+        ? header('미리보기') + '<a href="/" class="btn primary">로그인 화면</a>'
+        : records.settings({ snapshot, installAction: installLink() }),
   };
   $('#main').innerHTML =
     (snapshot.error ? `<div class="callout error" role="alert">${esc(snapshot.error)}</div>` : '') +
+    (demo
+      ? '<div class="sample-note"><span>연습용 화면입니다. 새로고침하면 초기화됩니다.</span><a href="/?preview=1#courses">처음부터</a></div>'
+      : '') +
     views[route]();
   if (snapshot.status === 'saving')
     document.querySelectorAll('#main input,#main select,#main [data-action],#main label.btn').forEach((n) => {
@@ -396,7 +420,7 @@ function scheduledFor(d) {
         title: c.title,
         date: d,
         start: c.start,
-        end: c.end,
+        end: endOfClass(c.start),
         courseId: c.id,
         recurring: true,
       })),
@@ -514,7 +538,7 @@ function renderCourses() {
      .join('')}</div>
    <section class="panel roster">
      <div class="panel-header"><h2>${esc(current.title)} <span class="count">${classList.length}명</span></h2>
-       <div class="record-filters">${classList.length ? `<input type="search" id="search" class="search" value="${esc(search)}" placeholder="학생 검색" aria-label="학생 이름 검색">` : ''}
+       <div class="record-filters">${classList.length ? btn('피드백 자동 완성', 'compose-class', 'primary small', `data-id="${current.id}"`) : ''}${classList.length > 1 ? `<input type="search" id="search" class="search" value="${esc(search)}" placeholder="학생 검색" aria-label="학생 이름 검색">` : ''}
        <label class="inline-field">수업일 <input id="record-date" type="date" aria-label="수업일" value="${recordDate}"></label>
        ${remaining ? btn('미확인 학생 출석 처리', 'attendance-all', 'secondary small', `data-id="${current.id}"`) : ''}</div>
      </div>
@@ -599,16 +623,15 @@ function editCourse(id) {
       field('개강일', 'startDate', c.startDate || '', 'date') +
       `<fieldset class="field span-2"><legend>수업 요일</legend><div class="checkbox-group">${dayNames.map((n, i) => `<label><input type="checkbox" name="days" value="${i}" ${c.days?.includes(i) ? 'checked' : ''}>${n}</label>`).join('')}</div></fieldset>` +
       field('시작 시간', 'start', c.start, 'time') +
-      field('종료 시간 (선택)', 'end', c.end, 'time') +
+      field('종료 시간 · 3시간 수업', 'end', endOfClass(c.start), 'time', 'readonly id="class-end"') +
       area('수업 메모', 'description', c.description, 'maxlength="600"') +
       '<p class="muted-text span-2">요일과 시간을 모두 비우면 미정으로 바뀝니다.</p>',
     async (f) => {
       const days = f.getAll('days').map(Number),
         start = f.get('start'),
-        end = f.get('end');
+        end = endOfClass(start);
       if (days.length || start || end) {
         if (!days.length || !start) throw new Error('수업 요일과 시작 시간을 함께 설정해 주세요.');
-        if (end && end <= start) throw new Error('종료 시간은 시작 시간 이후로 설정해 주세요.');
       }
       const title = f.get('title').trim();
       if (!title) throw Error('강좌명을 입력해 주세요.');
@@ -699,6 +722,45 @@ function editEvent(id = '', date = '') {
     },
   );
 }
+async function composeFeedback(studentId = '', courseId = '') {
+  if (!needStorage()) return;
+  const account = accountKey(snapshot);
+  const { openFeedbackTool } = await import('./feedback-ui.js');
+  if (account !== accountKey(snapshot) || !writable() || document.querySelector('dialog[open]')) return;
+  const selected = student(studentId);
+  const cid = courseId || (selected?.courseIds.includes(chosenCourse) ? chosenCourse : selected?.courseIds[0]);
+  openFeedbackTool({
+    students: data().students,
+    courses: data().courses,
+    initialCourseId: cid,
+    initialStudentId: studentId,
+    date: recordDate,
+    teacherName: snapshot.user?.name === '강사' ? '' : snapshot.user?.name || '',
+    existing: (sid, cid, date) => recordFor(sid, cid, date),
+    save: async ({ studentId, courseId, date, feedback }) => {
+      if (!writable() || account !== accountKey(snapshot) || !student(studentId)?.courseIds.includes(courseId))
+        throw Error('계정 또는 수강 정보가 변경되었습니다. 다시 열어 주세요.');
+      const original = recordFor(studentId, courseId, date);
+      if (!feedback?.trim()) throw Error('피드백을 입력해 주세요.');
+      if (original?.feedback === feedback.trim()) return;
+      const base = original || {
+        id: uid(),
+        studentId,
+        courseId,
+        date,
+        attendance: 'unmarked',
+        homework: 'unmarked',
+        exam: 'unmarked',
+        examScore: '',
+      };
+      const next = { ...base, feedback: feedback.trim(), feedbackSent: false };
+      delete next.feedbackChatDate;
+      await change('records', next);
+    },
+    toast,
+  });
+}
+
 function editFeedback(id = '', sid = '') {
   const old = data().records.find((r) => r.id === id);
   const s = student(old?.studentId || sid);
@@ -1010,6 +1072,8 @@ document.addEventListener(
         await persist({ ...data(), records });
         toast('해당 수업일의 출석을 기록했습니다.');
       },
+      'compose-class': () => composeFeedback('', id),
+      'compose-feedback': () => composeFeedback(id),
       'feedback-new': () => editFeedback('', id),
       'feedback-edit': () => editFeedback(id),
       'feedback-copy': () => {
@@ -1125,6 +1189,7 @@ document.addEventListener(
   }),
 );
 document.addEventListener('input', (e) => {
+  if (e.target.name === 'start' && $('#class-end')) $('#class-end').value = endOfClass(e.target.value);
   if (e.isComposing || e.target.id !== 'search') return;
   const pos = e.target.selectionStart;
   search = e.target.value;
@@ -1173,6 +1238,10 @@ store.subscribe((s) => {
     filterCourse = '';
     recordDate = dateKey();
     if ($('#editor').open) closeDialog();
+    document.querySelectorAll('dialog[open]:not(#installer):not(#editor)').forEach((el) => {
+      el.close();
+      el.remove();
+    });
     $('#dialog-body').replaceChildren();
     $('#toasts').replaceChildren();
     if (snapshot.user && route === 'students') {

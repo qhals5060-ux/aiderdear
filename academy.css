@@ -2321,3 +2321,136 @@ html {
     }
   }
 }
+.demo-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  min-height: 43px;
+  padding: 8px;
+  border-radius: 8px;
+  color: #244e85;
+  background: #edf4ff;
+  margin-top: 18px;
+}
+.demo-entry:hover {
+  background: #e0ecff;
+}
+.demo-entry svg {
+  width: 17px;
+  height: 17px;
+}
+.sample-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13px;
+  color: #36547c;
+  background: #e6effb;
+  border: 1px solid #d5e3f6;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  word-break: keep-all;
+}
+.sample-note a {
+  font-weight: 650;
+  color: #1f4b82;
+  white-space: nowrap;
+}
+input#class-end {
+  background: #f6f8fc;
+  cursor: default;
+}
+.tool-toast {
+  position: fixed;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  background: #1e304f;
+  color: white;
+  padding: 10px 16px;
+  z-index: 50;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.roster .record-filters [data-action='compose-class'] {
+  min-height: 35px;
+}
+@media (min-width: 671px) {
+  .courses:has(> .course:only-child) {
+    grid-template-columns: minmax(240px, 340px);
+  }
+  .courses:has(> .course:only-child) .course {
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
+    align-items: center;
+    padding: 14px 16px;
+  }
+  .courses:has(> .course:only-child) .course strong {
+    grid-area: 1/2;
+    margin: 0;
+  }
+  .courses:has(> .course:only-child) .enrolled {
+    grid-area: 1/3;
+  }
+  .courses:has(> .course:only-child) .course-time {
+    grid-area: 2/2/3/4;
+  }
+  .courses:has(> .course:only-child) .subject {
+    grid-area: 1/1/3/2;
+  }
+}
+@media (max-width: 670px) {
+  .sample-note {
+    font-size: 12px;
+    padding: 9px 10px;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .roster .record-filters:not(:has(input.search)) label {
+    grid-column: 1/-1;
+  }
+  .roster .record-filters:not(:has(input.search)) label input {
+    flex: 1;
+  }
+  .roster .record-filters > [data-action='compose-class'] {
+    order: 1;
+  }
+  .roster .record-filters > [data-action='attendance-all'] {
+    order: 2;
+  }
+  .roster .record-filters:has(> [data-action='attendance-all']) [data-action='compose-class'] {
+    grid-column: 1;
+    font-size: 11px;
+  }
+  .roster .record-filters:has(> [data-action='compose-class']) [data-action='attendance-all'] {
+    grid-column: 2;
+    font-size: 11px;
+  }
+  .roster
+    .record-filters:has(> [data-action='compose-class']):not(
+      :has(input.search, [data-action='attendance-all'])
+    ) {
+    grid-template-columns: 1fr minmax(154px, 1.5fr);
+  }
+  .roster
+    .record-filters:has(> [data-action='compose-class']):not(:has(input.search, [data-action='attendance-all']))
+    [data-action='compose-class'] {
+    order: 0;
+    grid-column: 1;
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+  .roster
+    .record-filters:has(> [data-action='compose-class']):not(:has(input.search, [data-action='attendance-all']))
+    label {
+    grid-column: 2;
+  }
+}

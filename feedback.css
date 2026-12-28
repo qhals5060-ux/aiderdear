@@ -1,0 +1,533 @@
+.feedback-dialog {
+  width: min(1060px, calc(100vw - 36px));
+  max-width: none;
+  max-height: min(92dvh, 1100px);
+  padding: 0;
+  border: 1px solid #d9e1ee;
+  border-radius: 20px;
+  background: #fff;
+  color: #202c48;
+  box-shadow: 0 24px 100px #15274830;
+  overflow: hidden;
+}
+.feedback-dialog::backdrop {
+  background: #15233b80;
+  backdrop-filter: blur(4px);
+}
+.feedback-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.feedback-dialog .feedback-header {
+  padding: 14px 22px;
+  border-bottom: 1px solid #e5ebf3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-shrink: 0;
+  background: linear-gradient(110deg, #f3f7fd, #fff 70%);
+}
+.feedback-dialog .feedback-header h2 {
+  font-size: 19px;
+  letter-spacing: -0.055em;
+  color: #202c48;
+}
+.feedback-dialog .feedback-close {
+  font-size: 28px;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #6b7990;
+  flex-shrink: 0;
+}
+.feedback-dialog .feedback-close:hover {
+  background: #e8eff9;
+  color: #244c80;
+}
+.feedback-dialog .feedback-scroll {
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  scrollbar-gutter: stable;
+}
+.feedback-dialog .feedback-common {
+  padding: 13px 15px;
+  border: 1px solid #dfe7f2;
+  border-radius: 13px;
+  background: #f8fafd;
+}
+.feedback-dialog .feedback-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.feedback-dialog .feedback-section-title h3 {
+  font-size: 14px;
+  font-weight: 750;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.feedback-dialog .feedback-common-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px 12px;
+}
+.feedback-dialog label {
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #405370;
+  line-height: 1.6;
+}
+.feedback-dialog label small {
+  font-size: 10px;
+  font-weight: 400;
+  color: #8993a5;
+  display: inline;
+}
+.feedback-dialog input:not([type='checkbox']),
+.feedback-dialog select,
+.feedback-dialog textarea {
+  width: 100%;
+  font-size: 13px;
+  border: 1px solid #d6e0ed;
+  border-radius: 8px;
+  background: #fff;
+  padding: 9px 11px;
+  box-shadow: none;
+  color: #253650;
+  outline-offset: 1px;
+}
+.feedback-dialog input:not([type='checkbox']):focus,
+.feedback-dialog select:focus,
+.feedback-dialog textarea:focus {
+  border-color: #6b94c9;
+  outline: 2px solid #d4e5fb;
+}
+.feedback-dialog input[type='checkbox'] {
+  accent-color: #315f99;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin: 0;
+}
+.feedback-dialog textarea {
+  resize: vertical;
+  min-height: 44px;
+  line-height: 1.7;
+}
+.feedback-dialog .feedback-wide {
+  grid-column: span 3;
+}
+.feedback-dialog .feedback-full {
+  grid-column: 1/-1;
+}
+.feedback-dialog .feedback-roster {
+  margin-top: 12px;
+}
+.feedback-dialog [data-feedback-roster-count] {
+  color: #7d8da5;
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 6px;
+}
+.feedback-dialog .feedback-student-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.feedback-dialog .feedback-student-picker label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #dce5f1;
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px 11px;
+  cursor: pointer;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.feedback-dialog .feedback-student-picker label:has(input:checked) {
+  border-color: #91b1da;
+  background: #edf4fe;
+  color: #28558e;
+}
+.feedback-dialog .feedback-cards {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.feedback-dialog .feedback-card {
+  border: 1px solid #dbe4f0;
+  border-radius: 13px;
+  overflow: clip;
+  background: #fff;
+}
+.feedback-dialog .feedback-card > summary {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 16px;
+  cursor: pointer;
+  list-style: none;
+  background: #fbfcfe;
+}
+.feedback-dialog .feedback-card > summary::-webkit-details-marker {
+  display: none;
+}
+.feedback-dialog .feedback-avatar {
+  width: 35px;
+  height: 35px;
+  border-radius: 11px;
+  background: #e7effb;
+  color: #365f93;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.feedback-dialog .feedback-card-name {
+  font-size: 15px;
+  font-weight: 700;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.feedback-dialog .feedback-card-name small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: #8a97aa;
+  margin-top: 3px;
+}
+.feedback-dialog .feedback-state {
+  font-size: 10px;
+  color: #526784;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.feedback-dialog .feedback-state.is-dirty {
+  color: #466c9d;
+  background: #edf4fe;
+  padding: 3px 8px;
+  border-radius: 20px;
+}
+.feedback-dialog .feedback-chevron {
+  font-size: 19px;
+  color: #8494ac;
+  transition: transform 0.18s;
+}
+.feedback-dialog .feedback-card[open] > summary .feedback-chevron {
+  transform: rotate(180deg);
+}
+.feedback-dialog .feedback-card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-top: 1px solid #e5ebf4;
+}
+.feedback-dialog .feedback-card-editor {
+  padding: 20px;
+  border-right: 1px solid #e8edf5;
+}
+.feedback-dialog .feedback-tag-section {
+  border: 0;
+  padding: 0;
+  margin: 0 0 18px;
+  min-width: 0;
+}
+.feedback-dialog .feedback-tag-section legend {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 3px;
+  color: #3c506e;
+  float: none;
+  width: auto;
+}
+.feedback-dialog [data-feedback-count] {
+  font-size: 10px;
+  color: #556982;
+  margin-left: 5px;
+  font-weight: 500;
+}
+.feedback-dialog .feedback-tag-group {
+  border: 0;
+  margin: 0 0 6px;
+}
+.feedback-dialog .feedback-tag-group > summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: #556982;
+  cursor: pointer;
+  padding: 5px 0;
+  list-style: disclosure-closed;
+  list-style-position: inside;
+}
+.feedback-dialog .feedback-tag-group[open] > summary {
+  list-style-type: disclosure-open;
+}
+.feedback-dialog .feedback-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 0 6px;
+}
+.feedback-dialog .feedback-tag {
+  padding: 6px 9px;
+  border: 1px solid #dfe7f1;
+  border-radius: 18px;
+  background: #fff;
+  color: #445771;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.feedback-dialog .feedback-tag:hover {
+  background: #f1f6fd;
+  border-color: #acc2e0;
+  color: #41648f;
+}
+.feedback-dialog .feedback-tag.is-selected {
+  background: #28558e;
+  border-color: #28558e;
+  color: white;
+  font-weight: 600;
+}
+.feedback-dialog .feedback-extra {
+  margin-top: 5px;
+}
+.feedback-dialog .feedback-encourage {
+  margin-top: 13px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #425a77;
+  cursor: pointer;
+}
+.feedback-dialog .feedback-preview {
+  padding: 18px;
+  display: flex;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  background: #fcfdff;
+}
+.feedback-dialog .feedback-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.feedback-dialog .feedback-preview-heading h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #3c506e;
+}
+.feedback-dialog [data-feedback-length] {
+  font-size: 11px;
+  color: #8293aa;
+}
+.feedback-dialog .feedback-protected {
+  font-size: 11px;
+  line-height: 1.7;
+  color: #6b85a5;
+  background: #eff5fd;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.feedback-dialog .feedback-preview-text {
+  font-size: 14px;
+  line-height: 1.8;
+  min-height: 240px;
+  height: clamp(280px, 46dvh, 560px);
+  padding: 15px;
+  background: #fff;
+  resize: vertical;
+  letter-spacing: -0.015em;
+}
+.feedback-dialog .feedback-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 15px;
+  flex-wrap: wrap;
+}
+.feedback-dialog .feedback-button {
+  padding: 8px 12px;
+  border: 1px solid #dce5f2;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #fff;
+  color: #415e82;
+  line-height: 1.5;
+  white-space: nowrap;
+  min-height: 34px;
+}
+.feedback-dialog .feedback-button:hover {
+  background: #edf4fe;
+  border-color: #adc5e3;
+  color: #28558e;
+}
+.feedback-dialog [data-feedback-save],
+.feedback-dialog [data-feedback-confirm-button] {
+  background: #28558e;
+  color: #fff;
+  border-color: #28558e;
+  padding-inline: 18px;
+}
+.feedback-dialog [data-feedback-save]:hover,
+.feedback-dialog [data-feedback-confirm-button]:hover {
+  background: #1e477b;
+  color: #fff;
+}
+.feedback-dialog :disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+.feedback-dialog .feedback-confirm {
+  padding: 12px;
+  margin-top: 12px;
+  background: #fff8ed;
+  border: 1px solid #eddbbe;
+  border-radius: 8px;
+  color: #8a724f;
+}
+.feedback-dialog .feedback-confirm p {
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 0 0 10px;
+}
+.feedback-dialog .feedback-confirm > div {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.feedback-dialog .feedback-empty {
+  font-size: 12px;
+  text-align: center;
+  color: #8796aa;
+  padding: 30px 15px;
+  line-height: 1.8;
+}
+.feedback-dialog .feedback-footer {
+  padding: 8px 20px;
+  border-top: 1px solid #e5ebf3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #fafcfe;
+  flex-shrink: 0;
+}
+.feedback-dialog .feedback-footer > span {
+  font-size: 11px;
+  line-height: 1.7;
+  color: #536784;
+}
+@media (max-width: 720px) {
+  .feedback-dialog {
+    width: calc(100vw - 18px);
+    max-height: 95dvh;
+    border-radius: 15px;
+  }
+  .feedback-dialog .feedback-header {
+    padding: 11px 15px;
+  }
+  .feedback-dialog .feedback-header h2 {
+    font-size: 18px;
+  }
+  .feedback-dialog .feedback-scroll {
+    padding: 10px;
+    scrollbar-gutter: auto;
+  }
+  .feedback-dialog .feedback-common {
+    padding: 11px;
+  }
+  .feedback-dialog .feedback-common-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+  }
+  .feedback-dialog .feedback-wide,
+  .feedback-dialog .feedback-full,
+  .feedback-dialog .feedback-type {
+    grid-column: 1/-1;
+  }
+  .feedback-dialog .feedback-section-title > span {
+    display: none;
+  }
+  .feedback-dialog .feedback-card-body {
+    grid-template-columns: 1fr;
+  }
+  .feedback-dialog .feedback-card-editor {
+    border-right: 0;
+    border-bottom: 1px solid #e8edf5;
+    padding: 13px;
+  }
+  .feedback-dialog .feedback-preview {
+    padding: 13px;
+    position: static;
+  }
+  .feedback-dialog .feedback-preview-text {
+    min-height: 210px;
+    height: 34dvh;
+  }
+  .feedback-dialog label {
+    min-width: 0;
+  }
+  .feedback-dialog input:not([type='checkbox']),
+  .feedback-dialog select {
+    min-width: 0;
+    padding: 8px;
+  }
+  .feedback-dialog .feedback-card > summary {
+    padding: 13px;
+  }
+  .feedback-dialog .feedback-footer {
+    padding: 7px 14px;
+  }
+  .feedback-dialog .feedback-tag {
+    font-size: 12px;
+    min-height: 35px;
+  }
+  .feedback-dialog .feedback-button {
+    min-height: 38px;
+  }
+  .feedback-dialog .feedback-student-picker {
+    gap: 6px;
+  }
+  .feedback-dialog .feedback-student-picker label {
+    padding: 7px 9px;
+  }
+  .feedback-dialog .feedback-state {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feedback-dialog * {
+    transition: none !important;
+  }
+}
