@@ -17,6 +17,10 @@
     <link rel="stylesheet" href="/family.css" />
     <link rel="stylesheet" href="/feedback.css" />
     <link rel="stylesheet" href="/inbox.css" />
+    <link rel="stylesheet" href="/catalog.css" />
+    <link rel="stylesheet" href="/staff.css" />
+    <link rel="stylesheet" href="/lesson-view.css" />
+    <link rel="stylesheet" href="/school.css" />
   </head>
   <body>
     <header class="masthead" hidden>
@@ -26,15 +30,17 @@
         /></a>
         <nav aria-label="주 메뉴">
           <a href="#schedule" data-route="schedule"
-            ><span aria-hidden="true" data-icon="calendar"></span>스케줄</a
+            ><span aria-hidden="true" data-icon="calendar"></span>일정</a
           >
           <a href="#courses" data-route="courses"><span aria-hidden="true" data-icon="book"></span>강좌</a>
+          <a href="#work" data-route="work" hidden><span aria-hidden="true" data-icon="case"></span>업무</a>
           <a href="#students" data-route="students"
             ><span aria-hidden="true" data-icon="users"></span>학생 관리</a
           >
           <a href="#notices" data-route="notices"
             ><span aria-hidden="true" data-icon="notice"></span>공지사항</a
           >
+          <a href="#library" data-route="library"><span aria-hidden="true" data-icon="shelf"></span>도서관</a>
         </nav>
         <div class="account">
           <a class="btn secondary small" href="/" id="demo-exit" hidden>미리보기 종료</a
@@ -72,6 +78,11 @@
             Safari에서 공유 버튼을 누르고 <strong>홈 화면에 추가</strong>를 선택하세요. ‘웹 앱으로 열기’를 켠 뒤
             추가를 누르세요.
           </p>
+          <details class="widget-help"><summary>iPhone 위젯 추가</summary>
+            <p><a href="https://apps.apple.com/kr/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>에서 새 스크립트를 열어 아래 코드를 붙여넣고 저장하세요. 홈 화면에 Scriptable 중형 위젯을 추가한 뒤 위젯 편집에서 저장한 스크립트를 선택하세요.</p>
+            <button type="button" class="btn secondary small" id="copy-widget">위젯 코드 복사</button>
+            <a href="/iphone-widget.txt" download="문해와사유-위젯.js">파일 다운로드</a>
+          </details>
         </div>
         <div>
           <h3>Android</h3>
@@ -79,6 +90,10 @@
             Chrome 메뉴에서 <strong>설치 및 바로가기 만들기</strong> 또는 <strong>홈 화면에 추가</strong>를
             누르고 설치를 선택하세요.
           </p>
+          <details class="widget-help"><summary>Android 위젯 추가</summary>
+            <p>아래 앱을 설치하거나 업데이트하고 한 번 실행하세요. 홈 화면을 길게 눌러 위젯에서 ‘문해와 사유’를 선택하세요.</p>
+            <a class="btn secondary small" href="https://raw.githubusercontent.com/qhals5060-ux/aiderdear/4d4a1c35a07e87e80ddbf71328e37b82243a8415/munsayu-1.2.0.apk" download>위젯용 앱 다운로드 · APK 1.2.0</a>
+          </details>
         </div>
         <div>
           <h3>컴퓨터</h3>

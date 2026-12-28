@@ -88,7 +88,7 @@ test('return must match student, title and active loan ID, and cannot predate bo
 
 test('guest and signed-out modes cannot subscribe to or mutate the cloud inbox', async () => {
   globalThis.sessionStorage = { getItem: () => '' };
-  globalThis.location = new URL('https://example.invalid/?preview=1');
+  globalThis.location = new URL('https://localhost/?preview=1');
   const { store } = await import('../academy-store.js?demo-no-messages');
   for (const mode of ['none', 'demo']) {
     if (mode === 'demo') await store.init();

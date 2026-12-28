@@ -1,0 +1,255 @@
+dialog.lesson-view {
+  --lv-pad: 20px;
+  width: min(644px, calc(100vw - 26px));
+  max-width: none;
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #dce5f2;
+  border-radius: 15px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+dialog.lesson-view[open] {
+  display: flex;
+  flex-direction: column;
+}
+.lesson-view .dialog-header {
+  padding: 13px var(--lv-pad);
+  border: 0;
+  flex-shrink: 0;
+}
+.lesson-view .dialog-header .btn {
+  padding: 5px;
+  min-width: 34px;
+  min-height: 34px;
+}
+.lesson-view .dialog-header p {
+  margin: 3px 0 0;
+  color: #566e8b;
+  font-size: 12px;
+}
+.lesson-view .lv-empty {
+  display: grid;
+  place-content: center;
+  min-height: 107px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--muted);
+  padding: 21px;
+}
+.lv-filters {
+  display: grid;
+  grid-template-columns: minmax(165px, 31%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 var(--lv-pad) 15px;
+  border-bottom: 1px solid var(--rule);
+}
+.lv-filters label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #3f5674;
+}
+.lv-filters select {
+  width: 100%;
+  min-width: 0;
+  font-weight: 450;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.lv-warning {
+  padding: 9px var(--lv-pad);
+  font-size: 12px;
+  line-height: 1.6;
+  background: #fff6e8;
+  color: #815224;
+}
+.lv-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  background: #f5f8fd;
+  padding: 14px var(--lv-pad) 18px;
+}
+.lv-person,
+.lv-course,
+.lv-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv-person {
+  font-size: 12px;
+  color: #516887;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.lv-person strong {
+  font-size: 15px;
+  color: var(--navy);
+}
+.lv-person small {
+  font-size: 12px;
+  margin-left: auto;
+}
+.lv-card {
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #dce5f2;
+  border-radius: 11px;
+}
+.lv-card + .lv-card {
+  margin-top: 12px;
+}
+.lv-card h3,
+.lv-card h4 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--navy);
+}
+.lv-card h4 {
+  margin: 15px 0 7px;
+  font-size: 13px;
+}
+.lv-course {
+  flex-wrap: wrap;
+}
+.lv-course span {
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--sky);
+  color: var(--blue);
+  border-radius: 5px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+.lv-checks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #f4f7fc;
+  border-radius: 7px;
+  padding: 10px 0;
+  margin-top: 12px;
+}
+.lv-checks > div {
+  padding-inline: 12px;
+}
+.lv-checks > div + div {
+  border-left: 1px solid var(--border);
+}
+.lv-checks dt {
+  font-size: 11px;
+  color: #607794;
+}
+.lv-checks dd {
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--blue);
+  margin-top: 3px;
+}
+.lv-feedback {
+  font-size: 14px;
+  color: #344966;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+.lv-file {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 11px;
+  text-align: left;
+  line-height: 1.5;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--blue);
+}
+.lv-file + .lv-file {
+  margin-top: 6px;
+}
+.lv-file span {
+  min-width: 0;
+  flex: 1;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.lv-file small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.lv-file b {
+  font-size: 12px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.lv-file:hover {
+  background: var(--sky);
+}
+@media (max-width: 600px) {
+  dialog.lesson-view {
+    --lv-pad: 13px;
+    width: calc(100vw - 18px);
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  .lesson-view .dialog-header {
+    padding-block: 9px;
+  }
+  .lv-person {
+    row-gap: 2px;
+  }
+  .lv-person small {
+    width: 100%;
+    margin-left: 0;
+  }
+  .lv-filters {
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 10px;
+  }
+  .lv-filters label {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+  }
+  .lv-filters select {
+    min-height: 38px;
+  }
+  .lv-card {
+    padding: 12px;
+  }
+  .lv-scroll {
+    padding: 12px 10px;
+  }
+  .lv-feedback {
+    word-break: normal;
+  }
+  .lv-checks > div {
+    padding-inline: 8px;
+  }
+  .lv-checks dd {
+    font-size: 12px;
+  }
+  .lv-file {
+    padding-inline: 8px;
+    gap: 6px;
+  }
+}
+@media (max-height: 490px) {
+  dialog.lesson-view[open] {
+    display: block;
+    overflow-y: auto;
+  }
+  .lesson-view .dialog-header {
+    position: static;
+  }
+  .lv-scroll {
+    overflow: visible;
+  }
+}

@@ -1,4 +1,8 @@
-import { demoData } from './academy-demo.js';
+import { staffData, validateStaff, loanDelta, catalogSnapshot, catalogFields, changeCounts, replaceBooks } from './shared-data.js';
+import { lessonForStaff, publishLesson } from './staff-lessons.js';
+import { disablePush } from './push.js';
+import { demoData, starterSnapshot } from './academy-demo.js';
+import { entryProof, newGate } from './staff-key.js';
 import { familyKey, familyChanges } from './family-data.js';
 import { buildMessage, checkBookRequest, resolveInbox, validInboxId } from './communication.js';
 import {
@@ -41,6 +45,7 @@ let operations = Promise.resolve(),
   loginPending = false;
 export const previewOnly =
   !globalThis.location || ['localhost', '127.0.0.1'].includes(globalThis.location.hostname);
+let lockOnLaunch = false;
 let selectedLocal = previewOnly && sessionStorage.getItem('munhae-sayu-local') === 'yes';
 const emit = () => {
   for (const listener of listeners)
@@ -160,7 +165,10 @@ const bookChunk = (id, i) => firebase.doc(cloud, 'academyLibrary', id, 'chunks',
 let stopParentWatch = null;
 let linkedFamilyKey = '';
 const activeFeeds = new Set();
+let staffTimeout;
+const staffSession = id => firebase.doc(cloud, 'staffSessions', id);
 function stopParent() {
+  clearTimeout(staffTimeout);
   for (const stop of activeFeeds) stop();
   linkedFamilyKey = '';
   if (stopParentWatch) stopParentWatch();
@@ -184,7 +192,7 @@ function checkLibraryAccess() {
     state.user?.uid === auth.currentUser.uid
   )
     return;
-  cloudOwner();
+  schoolUser();
 }
 const invalidParent = '휴대폰 번호와 연결 코드를 확인해 주세요. 재발급된 코드는 이전 코드를 대신합니다.';
 async function finishCleanup(task) {
@@ -197,6 +205,20 @@ async function finishCleanup(task) {
   } finally {
     clearTimeout(timer);
   }
+}
+async function prepareRole(role) {
+  const user = auth.currentUser;
+  if (!user) return;
+  if (user.isAnonymous) {
+    const prior = await firebase.getDocFromServer(staffSession(user.uid));
+    if ((role === 'staff') === prior.exists()) return;
+  }
+  await finishCleanup(disablePush({auth,firebase,cloud}));
+  if (user.isAnonymous) {
+    await finishCleanup(Promise.allSettled([sessionDoc(user.uid), staffSession(user.uid)].map(ref=>firebase.deleteDoc(ref))));
+    await finishCleanup(firebase.deleteUser(user));
+  }
+  if (auth.currentUser?.uid === user.uid) await firebase.signOut(auth);
 }
 async function readFamily(user, key) {
   stopParent();
@@ -237,16 +259,117 @@ async function readFamily(user, key) {
     () => lostAccess(),
   );
 }
-async function startTeacher(user) {
+const staffRef = () => firebase.doc(cloud, 'staffWorkspace', 'main');
+const catalogRef = () => firebase.doc(cloud, 'academyCatalog', 'main');
+const schoolMode = () => ['cloud', 'staff'].includes(state.mode);
+
+function schoolUser() {
+  const user = auth?.currentUser;
+  if (!loaded || !schoolMode() || !user || user.uid !== state.user?.uid ||
+      (state.mode === 'staff' ? !user.isAnonymous : !isTeacher(user)))
+    throw Error('강사 또는 실무자 로그인이 필요합니다.');
+  return state.mode === 'staff' ? 'staff-shared' : user.uid;
+}
+function watchCatalog(receive, onError) {
+  schoolUser();
+  return watchFeeds({catalog: catalogRef()}, (_, doc) => {
+    try { receive(catalogSnapshot(doc.data())); }
+    catch (error) { onError(error); }
+  }, onError);
+}
+
+async function changeCatalog(transaction, token, update) {
+  const ref = catalogRef();
+  const snapshot = await transaction.get(ref);
+  assertSession(token);
+  const next = update(catalogSnapshot(snapshot.data()));
+  const fields = catalogFields(next);
+  transaction.set(ref, { ...fields, updatedAt: firebase.serverTimestamp() });
+  return { ...next, revision: fields.revision };
+}
+function saveBooks(next, previous) {
+  schoolUser();
+  const token = generation;
+  return serialize(async () => {
+    assertSession(token);
+    try {
+      const result = await firebase.runTransaction(cloud, (tx) =>
+        changeCatalog(tx, token, (current) => replaceBooks(current, previous, next)));
+      assertSession(token);
+      return result;
+    } catch (e) { throw Error(message(e)); }
+  });
+}
+async function adjustLoans(tx, token, before, after) {
+  const delta = loanDelta(before.loans, after.loans);
+  if (delta.size) await changeCatalog(tx, token, (current) => changeCounts(current, delta));
+}
+
+async function readStaff(user, token, issuedAt) {
+  const remaining = issuedAt + 12 * 3600000 - Date.now();
+  if (!(remaining > 0)) throw Error('실무자 입력어로 다시 로그인해 주세요.');
+  const ref = staffRef();
+  const doc = await firebase.getDocFromServer(ref);
+  assertSession(token);
+  const first = doc.data();
+  const data = first ? validateStaff(first.data) : staffData();
+  revision = first?.revision || 0;
+  loaded = true;
+  set({ mode: 'staff', status: 'ready', data, error: '',
+    user: { uid: user.uid, name: '실무자' } });
+  staffTimeout = setTimeout(() => {
+    if (token === generation) signedOut('실무자 입력어로 다시 로그인해 주세요.');
+  }, remaining);
+  watchFeeds({ office: ref }, (_, snap) => {
+    const info = snap.data();
+    if (!info || info.revision <= revision) return;
+    try {
+      const data = validateStaff(info.data);
+      revision = info.revision;
+      set({ data, status: 'ready', error: '' });
+    } catch (e) { set({ status: 'error', error: message(e) }); }
+  }, () => {
+    if (token === generation) signedOut('실무자 접근 권한을 확인하고 다시 로그인해 주세요.');
+  });
+}
+async function commitStaff(next, token, expected) {
+  if (state.mode !== 'staff') throw Error('실무자 계정으로 로그인해 주세요.');
+  schoolUser();
+  validateStaff(next);
+  const ref = staffRef();
+  set({ status: 'saving', error: '' });
+  try {
+    await firebase.runTransaction(cloud, async (tx) => {
+      const snap = await tx.get(ref);
+      assertSession(token);
+      const info = snap.data();
+      if ((info?.revision || 0) !== expected)
+        throw Error('다른 실무자가 자료를 변경했습니다. 최신 내용을 확인하고 다시 저장해 주세요.');
+      await adjustLoans(tx, token, info?.data || staffData(), next);
+      tx.set(ref, { version: 1, revision: expected + 1, data: next, updatedAt: firebase.serverTimestamp() });
+    });
+    assertSession(token);
+    if (revision <= expected) {
+      revision = expected + 1;
+      set({ data: next, status: 'ready', error: '' });
+    } else set({ status: 'ready', error: '' });
+    return clone(state.data);
+  } catch (e) {
+    if (generation === token) set({ status: 'error', error: message(e) });
+    throw Error(message(e));
+  }
+}
+
+async function startSchool(user) {
   stopParent();
   loaded = false;
   const token = ++generation;
   set({ status: 'loading', mode: 'none', user: null, data: createInitialData(), error: '', profile: null });
   if (!isTeacher(user)) throw Error('Google 이메일로 로그인해 주세요.');
-  const allowed = await firebase.getDocFromServer(firebase.doc(cloud, 'teacherAccess', user.email));
+  const allowed = await firebase.getDocFromServer(firebase.doc(cloud,'teacherAccess',user.email));
   assertSession(token);
   if (!allowed.exists()) throw Error('등록된 강사 이메일만 사용할 수 있습니다.');
-  await readCloud(user);
+  return readCloud(user);
 }
 async function rejectLogin(err, uid) {
   if (uid && auth.currentUser && auth.currentUser.uid !== uid) return;
@@ -267,8 +390,10 @@ function cloudOwner() {
 }
 function notificationContext() {
   if (!auth?.currentUser || state.user?.uid !== auth.currentUser.uid) return null;
-  if (state.mode === 'cloud' && loaded && isTeacher(auth.currentUser))
-    return { firebase, cloud, auth, ownerId: cloudOwner(), familyKey: '' };
+  if (schoolMode() && loaded) {
+    schoolUser();
+    return { firebase, cloud, auth, ownerId: auth.currentUser.uid, familyKey: '', staff:state.mode === 'staff' };
+  }
   if (
     state.mode === 'parent' && auth.currentUser.isAnonymous && state.profile &&
     /^[a-f0-9]{64}$/.test(linkedFamilyKey) && validInboxId(state.profile.ownerId)
@@ -294,7 +419,7 @@ function boardRows(snapshot) {
 }
 function notifySharedCreation(kind, id, ownerId, token) {
   void import('./push.js').then(({ queuePush }) => {
-    if (token === generation && ownerId === auth?.currentUser?.uid)
+    if (token === generation && schoolMode() && ownerId === schoolUser())
       return queuePush({ firebase, cloud }, kind, id, ownerId);
   }).catch(() => {});
 }
@@ -330,6 +455,7 @@ function watchFeeds(sources, receive, onError) {
   return stop;
 }
 function watchMessages(callback, onError) {
+  if (state.mode === 'staff') return () => {};
   const context = notificationContext();
   if (!context) return () => {};
   const { ownerId, familyKey: key } = context;
@@ -343,7 +469,7 @@ function watchMessages(callback, onError) {
   }, onError);
 }
 function watchBoard(callback, onError) {
-  if (state.mode !== 'cloud' || !notificationContext()) return () => {};
+  if (!schoolMode() || !notificationContext()) return () => {};
   const latest = {};
   return watchFeeds({
     posts: firebase.collection(cloud, 'academyNotices'),
@@ -370,6 +496,7 @@ function withInboxSession(task) {
 }
 function sendMessage(input) {
   return withInboxSession(async ({ ownerId, familyKey: key }, token) => {
+    if (state.mode === 'staff') throw Error('실무자 계정으로 수업 알림을 전송할 수 없습니다.');
     const isParent = Boolean(key);
     if ((input.kind === 'alert') === isParent)
       throw Error('이 계정에서 보낼 수 없는 요청입니다.');
@@ -381,7 +508,13 @@ function sendMessage(input) {
     const item = buildMessage(input, { id: uid(), ownerId, familyKey: link, studentId });
     if (isParent) checkBookRequest(state.profile.loans, item);
     const ref = firebase.doc(inbox(ownerId), item.id);
-    await firebase.setDoc(ref, { ...item, createdAt: firebase.serverTimestamp() });
+    if (isParent) await firebase.setDoc(ref, { ...item, createdAt: firebase.serverTimestamp() });
+    else {
+      const lesson = lessonForStaff(state.data, state.user, item, input);
+      const batch = firebase.writeBatch(cloud);
+      publishLesson(batch, { firebase, cloud }, ref, item, lesson);
+      await batch.commit();
+    }
     assertSession(token);
     // Prefer the acknowledged timestamp without charging another read. The real-time
     // feed also supplies the server timestamp if the local cache is unavailable.
@@ -392,7 +525,7 @@ function sendMessage(input) {
 }
 function resolveMessage(id, decision) {
   return withInboxSession(async ({ ownerId, familyKey: key }, token) => {
-    if (key || !validInboxId(id)) throw Error('강사 계정에서 요청을 확인해 주세요.');
+    if (state.mode !== 'cloud' || key || !validInboxId(id)) throw Error('강사 계정에서 요청을 확인해 주세요.');
     const ref = firebase.doc(inbox(ownerId), id), workspace = workspaceRef(ownerId);
     const expectedRevision = revision;
     const result = await firebase.runTransaction(cloud, async (tx) => {
@@ -411,6 +544,7 @@ function resolveMessage(id, decision) {
       const { data, message: updated } = resolveInbox(previous, item, decision);
       const changed = data !== previous;
       if (changed) {
+        await adjustLoans(tx, token, previous, data);
         for (const change of familyChanges(ownerId, previous, data))
           tx.set(familyDoc(change.key), change.profile);
         tx.set(workspace, {
@@ -439,12 +573,15 @@ async function readCloud(user) {
     data: createInitialData(),
   });
   try {
-    const snapshot = await firebase.getDocFromServer(workspaceRef(user.uid));
+    const [snapshot, manager] = await Promise.all([
+      starterSnapshot(firebase, cloud, user.uid),
+      firebase.getDocFromServer(firebase.doc(cloud, 'staffManagers', user.uid)),
+    ]);
     assertSession(token);
     revision = snapshot.exists() ? snapshot.data().revision : 0;
     const data = snapshot.exists() ? validateData(snapshot.data().data) : createInitialData();
     loaded = true;
-    set({ data, status: 'ready', error: '' });
+    set({ data, status: 'ready', error: '', user: { ...state.user, staffManager:manager.exists() } });
   } catch (error) {
     if (token === generation) set({ status: 'error', error: message(error) });
     throw error;
@@ -461,6 +598,7 @@ async function writeCloud(data, fileChanges = [], token) {
     if (currentRevision !== expectedRevision)
       throw new Error('다른 창에서 기록이 변경되었습니다. 이 창을 새로고침한 뒤 다시 입력해 주세요.');
     const previous = snapshot.exists() ? snapshot.data().data : createInitialData();
+    await adjustLoans(transaction, token, previous, data);
     for (const change of familyChanges(owner, previous, data)) {
       if (change.remove) transaction.delete(familyDoc(change.key));
       else transaction.set(familyDoc(change.key), change.profile);
@@ -561,6 +699,29 @@ export const store = {
   notificationContext,
   watchMessages,
   watchBoard,
+  watchCatalog,
+  saveBooks,
+  watchLessons(callback, onError) {
+    schoolUser();
+    if (state.mode !== 'staff') throw Error('실무자 로그인이 필요합니다.');
+    return watchFeeds({ lessons: firebase.collection(cloud, 'staffLessons') }, (_, snap) => {
+      callback(snap.docs.map((doc) => {
+        const row = doc.data();
+        return { ...row, id:doc.id, createdAt:row.createdAt.toDate().toISOString() };
+      }));
+    }, onError);
+  },
+  async downloadLessonFile(row, file) {
+    schoolUser();
+    const token = generation;
+    if (state.mode !== 'staff' || !row.attachments.some((item)=>item.id === file.id))
+      throw Error('이 수업에 공유된 첨삭을 선택해 주세요.');
+    try {
+      const blob = await readAttachment(file, row.ownerId);
+      assertSession(token);
+      download(blob, file.name);
+    } catch { throw Error('첨삭을 열 수 없습니다. 원본과 공유 상태를 확인해 주세요.'); }
+  },
   sendMessage,
   resolveMessage,
   get snapshot() {
@@ -571,8 +732,9 @@ export const store = {
     listener(store.snapshot);
     return () => listeners.delete(listener);
   },
-  async init() {
-    if (globalThis.location && new URLSearchParams(globalThis.location.search).get('preview') === '1') {
+  async init({ loginFirst = false } = {}) {
+    lockOnLaunch = loginFirst;
+    if (previewOnly && globalThis.location && new URLSearchParams(globalThis.location.search).get('preview') === '1') {
       stopParent();
       generation++;
       loaded = true;
@@ -587,20 +749,77 @@ export const store = {
       if (authSubscription) authSubscription();
       authSubscription = firebase.onAuthStateChanged(auth, async (user) => {
         if (loginPending || selectedLocal) return;
+        if (lockOnLaunch) {
+          signedOut();
+          return;
+        }
         if (!user) {
           signedOut(state.error);
           return;
         }
         if (state.user?.uid === user.uid && state.status === 'ready') return;
         try {
-          if (user.isAnonymous) await readFamily(user);
-          else await startTeacher(user);
+          if (user.isAnonymous) {
+            const grant = await firebase.getDocFromServer(staffSession(user.uid));
+            if (auth.currentUser?.uid !== user.uid || loginPending) return;
+            if (grant.exists()) {
+              stopParent();
+              await readStaff(user, ++generation, grant.data().issuedAt.toMillis());
+            } else await readFamily(user);
+          } else await startSchool(user);
         } catch (e) {
           if (auth.currentUser?.uid === user.uid) await rejectLogin(e, user.uid);
         }
       });
     } catch (e) {
       if (!selectedLocal) signedOut('로그인 서비스를 불러오지 못했습니다. 네트워크를 확인해 주세요.');
+    }
+  },
+  async replaceEntry(value) {
+    cloudOwner();
+    if (!state.user.staffManager) throw Error('입력어를 변경할 수 없습니다.');
+    const token = generation;
+    const config = await newGate(value);
+    assertSession(token);
+    await firebase.updateDoc(firebase.doc(cloud, 'staffGate', 'main'),
+      {...config, changedAt: firebase.serverTimestamp()});
+  },
+  async loginStaff(value) {
+    if (queued || loginPending || state.mode !== 'none') return;
+    loginPending = true;
+    signedOut();
+    const token = generation;
+    set({status:'loading'});
+    let uid;
+    try {
+      const proof = await entryProof(value);
+      await loadSDK();
+      await prepareRole('staff');
+      const {user} = await firebase.signInAnonymously(auth);
+      uid = user.uid;
+      const idToken = await user.getIdToken();
+      const response = await fetch('https://munsayu-office.munsayu-academy.workers.dev/entry', {
+        method:'POST', headers:{'Content-Type':'application/json'}, cache:'no-store', credentials:'omit',
+        redirect:'error', referrerPolicy:'no-referrer', body:JSON.stringify({proof,idToken}),
+        signal:AbortSignal.timeout(20000),
+      });
+      if (response.status === 429) throw Error('잠시 후 다시 입력해 주세요.');
+      if (response.status === 403) throw Error('실무자 입력어를 확인해 주세요.');
+      if (!response.ok) throw Error('입력어를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+      const grant = await firebase.getDocFromServer(staffSession(uid));
+      assertSession(token);
+      await readStaff(user, token, grant.data()?.issuedAt?.toMillis());
+      lockOnLaunch = false;
+    } catch (e) {
+      if (token !== generation) return;
+      if (uid && auth.currentUser?.uid === uid) {
+        await finishCleanup(firebase.deleteDoc(staffSession(uid)));
+        await finishCleanup(firebase.deleteUser(auth.currentUser));
+        if (auth.currentUser?.uid === uid) await firebase.signOut(auth);
+      }
+      signedOut(e.code || e.name !== 'Error' ? '실무자 로그인에 실패했습니다. 연결을 확인해 주세요.' : e.message);
+    } finally {
+      loginPending = false;
     }
   },
   async login() {
@@ -613,7 +832,8 @@ export const store = {
       const { user } = await firebase.signInWithPopup(auth, provider);
       selectedLocal = false;
       sessionStorage.removeItem('munhae-sayu-local');
-      await startTeacher(user);
+      await startSchool(user);
+      lockOnLaunch = false;
     } catch (e) {
       if (auth) await rejectLogin(e, auth.currentUser?.uid);
       else signedOut(message(e));
@@ -629,11 +849,11 @@ export const store = {
     try {
       set({ status: 'loading', error: '' });
       await loadSDK();
-      if (auth.currentUser && !auth.currentUser.isAnonymous)
-        throw Error('먼저 강사 계정에서 로그아웃해 주세요.');
+      await prepareRole('parent');
       const { user } = await firebase.signInAnonymously(auth);
       await firebase.setDoc(sessionDoc(user.uid), { key });
       await readFamily(user, key);
+      lockOnLaunch = false;
     } catch (e) {
       if (auth) await rejectLogin(e, auth.currentUser?.uid);
       else signedOut(message(e));
@@ -651,7 +871,7 @@ export const store = {
     // Clear the private view immediately, even on a disconnected device.
     signedOut();
     if (user?.isAnonymous) {
-      cleanup.push(firebase.deleteDoc(sessionDoc(user.uid)));
+      cleanup.push(firebase.deleteDoc(sessionDoc(user.uid)), firebase.deleteDoc(staffSession(user.uid)));
     }
     if (cleanup.length) await finishCleanup(Promise.allSettled(cleanup));
     if (user?.isAnonymous && auth.currentUser?.uid === user.uid)
@@ -694,9 +914,11 @@ export const store = {
   save(data) {
     if (queued) return Promise.reject(new Error('저장 중입니다. 완료된 뒤 다시 변경해 주세요.'));
     const token = generation,
-      next = clone(data);
+      next = clone(data),
+      expected = revision;
     return serialize(() => {
       assertSession(token);
+      if (state.mode === 'staff') return commitStaff(next, token, expected);
       return commit(next);
     });
   },
@@ -745,7 +967,7 @@ export const store = {
     if (!['academyLibrary', 'academyNotices'].includes(collectionName)) throw Error('잘못된 게시판입니다.');
     const token = generation;
     if (collectionName === 'academyLibrary') checkLibraryAccess();
-    else cloudOwner();
+    else schoolUser();
     try {
       const results = await firebase.getDocsFromServer(firebase.collection(cloud, collectionName));
       assertSession(token);
@@ -756,7 +978,7 @@ export const store = {
   },
   async savePost(p, { created = false } = {}) {
     const token = generation,
-      ownerId = cloudOwner();
+      ownerId = schoolUser();
     if (p.ownerId && p.ownerId !== ownerId) throw Error('작성자만 수정할 수 있습니다.');
     const { id, title, body, kind, amount, status, pinned, dueDate, createdAt } = p;
     try {
@@ -779,12 +1001,12 @@ export const store = {
     }
   },
   async deletePost(post) {
-    if (post.ownerId !== cloudOwner()) throw Error('작성자만 삭제할 수 있습니다.');
+    if (post.ownerId !== schoolUser()) throw Error('작성자만 삭제할 수 있습니다.');
     await firebase.deleteDoc(firebase.doc(cloud, 'academyNotices', post.id));
   },
   async shareBook(file) {
     const token = generation,
-      ownerId = cloudOwner(),
+      ownerId = schoolUser(),
       type = attachmentType(file);
     if (type !== 'application/pdf') throw Error('PDF만 등록할 수 있습니다.');
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -818,7 +1040,7 @@ export const store = {
     }
   },
   async removeBook(book) {
-    if (book.ownerId !== cloudOwner()) throw Error('등록한 사람만 삭제할 수 있습니다.');
+    if (book.ownerId !== schoolUser()) throw Error('등록한 사람만 삭제할 수 있습니다.');
     const batch = firebase.writeBatch(cloud);
     for (let i = 0; i < book.chunkCount; i++) batch.delete(bookChunk(book.id, i));
     batch.delete(firebase.doc(cloud, 'academyLibrary', book.id));

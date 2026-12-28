@@ -82,7 +82,7 @@ export async function togglePush(ctx) {
       userId: uid,
       ownerId: ctx.ownerId,
       role: ctx.familyKey ? 'parent' : 'teacher',
-      ...(ctx.familyKey ? {} : { teacherEmail: ctx.auth.currentUser.email }),
+      ...(ctx.familyKey || ctx.staff ? {} : { teacherEmail: ctx.auth.currentUser.email }),
       familyKey: ctx.familyKey,
       subscription: { endpoint, keys },
       createdAt: firebase.serverTimestamp(),

@@ -12,8 +12,34 @@ service cloud.firestore {
     function owner(uid) {
       return member() && request.auth.uid == uid;
     }
-    function parent() {
+    function anonymousUser() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function staffIssuer() {
+      return anonymousUser() && exists(/databases/$(database)/documents/staffIssuers/$(request.auth.uid));
+    }
+    function staffManager() {
+      return member() && exists(/databases/$(database)/documents/staffManagers/$(request.auth.uid));
+    }
+    // A short-lived staff session is issued to a separate anonymous device
+    // identity. Family credentials and staff grants are mutually exclusive.
+    function activeStaffDevice(uid) {
+      let session = /databases/$(database)/documents/staffSessions/$(uid);
+      return exists(session)
+        && !exists(/databases/$(database)/documents/familySessions/$(uid))
+        && get(session).data.issuedAt is timestamp
+        && get(session).data.issuedAt <= request.time
+        && get(session).data.issuedAt > request.time - duration.value(12, 'h')
+        && get(session).data.issuedAt >= get(/databases/$(database)/documents/staffGate/main).data.changedAt;
+    }
+    function staff() {
+      return anonymousUser() && activeStaffDevice(request.auth.uid);
+    }
+    function academyUser() {
+      return member() || staff();
+    }
+    function academyAuthor(uid) {
+      return (uid == 'staff-shared' && staff()) || (uid != 'staff-shared' && owner(uid));
     }
     function familyKey(key) {
       return key is string && key.matches('^[a-f0-9]{64}$');
@@ -22,7 +48,8 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/familySessions/$(request.auth.uid)).data.key;
     }
     function activeFamily() {
-      return parent()
+      return anonymousUser()
+        && !exists(/databases/$(database)/documents/staffSessions/$(request.auth.uid))
         && exists(/databases/$(database)/documents/familySessions/$(request.auth.uid))
         && familyKey(sessionKey())
         && exists(/databases/$(database)/documents/familyViews/$(sessionKey()));
@@ -38,10 +65,82 @@ service cloud.firestore {
       allow get: if verifiedGoogle() && request.auth.token.email == email;
       allow list, create, update, delete: if false;
     }
-    match /familySessions/{authUid} {
-      allow get, delete: if parent() && request.auth.uid == authUid;
+    match /staffIssuers/{uid} {
+      allow read, write: if false;
+    }
+    match /staffManagers/{uid} {
+      allow get: if owner(uid);
+      allow list, create, update, delete: if false;
+    }
+    match /staffGate/main {
+      allow get: if staffIssuer() || staffManager();
+      allow update: if staffManager()
+        && request.resource.data.keys().hasOnly(['salt','digest','changedAt'])
+        && request.resource.data.salt is string
+        && request.resource.data.salt.matches('^[a-fA-F0-9]{32}$')
+        && request.resource.data.digest is string
+        && request.resource.data.digest.matches('^[a-fA-F0-9]{64}$')
+        && request.resource.data.changedAt == request.time;
+      allow list, create, delete: if false;
+    }
+    match /staffSessions/{uid} {
+      function validIssue(p) {
+        return staffIssuer() && request.auth.uid != uid && uid.matches('^[A-Za-z0-9_-]{1,128}$')
+          && !exists(/databases/$(database)/documents/familySessions/$(uid))
+          && p.keys().hasOnly(['issuedAt']) && p.issuedAt == request.time;
+      }
+      allow get, delete: if anonymousUser() && request.auth.uid == uid;
       allow list: if false;
-      allow create, update: if parent() && request.auth.uid == authUid
+      allow create, update: if validIssue(request.resource.data);
+    }
+    function currentRevision(p) {
+      return p.version == 1 && p.revision is int && p.updatedAt == request.time;
+    }
+    match /staffWorkspace/main {
+      function validStaffWorkspace(p) {
+        let d = p.data;
+        return p.keys().hasOnly(['version','revision','updatedAt','data'])
+          && currentRevision(p) && d is map
+          && d.keys().hasOnly(['events','todos','memos','students','teachers','tasks','posts','loans',
+                              'evaluations','complaints','courses','records','attachments'])
+          && d.events is list && d.events.size() <= 3000
+          && d.todos is list && d.todos.size() <= 3000
+          && d.memos is list && d.memos.size() <= 3000
+          && d.students is list && d.students.size() <= 1000
+          && d.teachers is list && d.teachers.size() <= 1000
+          && d.tasks is list && d.tasks.size() <= 3000
+          && d.posts is list && d.posts.size() <= 3000
+          && d.loans is list && d.loans.size() <= 3000
+          && d.evaluations is list && d.evaluations.size() <= 3000
+          && d.complaints is list && d.complaints.size() <= 3000
+          && d.courses == [] && d.records == [] && d.attachments == [];
+      }
+      allow get: if staff();
+      allow create: if staff() && validStaffWorkspace(request.resource.data)
+        && request.resource.data.revision == 1;
+      allow update: if staff() && validStaffWorkspace(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
+    match /academyCatalog/main {
+      function validCatalog(p) {
+        return p.keys().hasOnly(['version','revision','updatedAt','books','counts'])
+          && currentRevision(p)
+          && p.books is list && p.books.size() <= 2000
+          && p.counts is map && p.counts.size() <= 3000;
+      }
+      allow get: if academyUser();
+      allow create: if academyUser() && validCatalog(request.resource.data)
+        && request.resource.data.revision == 1;
+      allow update: if academyUser() && validCatalog(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
+    match /familySessions/{authUid} {
+      allow get, delete: if anonymousUser() && request.auth.uid == authUid;
+      allow list: if false;
+      allow create, update: if anonymousUser() && request.auth.uid == authUid
+        && !exists(/databases/$(database)/documents/staffSessions/$(authUid))
         && request.resource.data.keys().hasOnly(['key'])
         && familyKey(request.resource.data.key)
         && exists(/databases/$(database)/documents/familyViews/$(request.resource.data.key));
@@ -127,6 +226,12 @@ service cloud.firestore {
         && data.posts is list && data.posts.size() <= 3000
         && data.attachments is list && data.attachments.size() <= 500;
     }
+    match /academyOwners/{uid}/preferences/starter {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['added'])
+        && request.resource.data.added == true;
+      allow list, update, delete: if false;
+    }
     match /academyOwners/{uid}/workspace/{workspaceId} {
       allow get: if owner(uid) && workspaceId == 'main';
       allow list, delete: if false;
@@ -139,6 +244,91 @@ service cloud.firestore {
         && request.resource.data.version == 1 && request.resource.data.revision is int
         && request.resource.data.revision == resource.data.revision + 1
         && request.resource.data.updatedAt == request.time && validData(request.resource.data.data);
+    }
+    // A teacher can only publish a bounded lesson snapshot atomically with
+    // the corresponding new alert. Neither the inbox nor the roster is shared.
+    function rowId(id) {
+      return id is string && id.matches('^[A-Za-z0-9_-]{1,100}$');
+    }
+    match /staffLessons/{itemId} {
+      function validCourse(c) {
+        return c is map && c.keys().hasOnly(['id','title']) && rowId(c.id)
+          && c.title is string && c.title.size() > 0 && c.title.size() <= 100;
+      }
+      function validRecord(r,p) {
+        return r is map && r.keys().hasOnly(['courseId','date','attendance','homework','exam','examScore','feedback'])
+          && r.courseId == p.courses[0].id && r.date == p.lessonDate && r.date != ''
+          && r.attendance in ['unmarked','present','absent','late','excused']
+          && r.homework in ['unmarked','done','missing'] && r.exam in ['unmarked','done','missing']
+          && r.examScore is string && r.examScore.size() <= 100
+          && r.feedback is string && r.feedback.size() <= 50000;
+      }
+      function attachment(a) {
+        return a is map && a.keys().hasOnly(['id','name','type','size'])
+          && rowId(a.id) && a.name is string && a.name.size() > 0 && a.name.size() <= 300
+          && a.type in ['application/pdf','image/jpeg','image/png']
+          && a.size is int && a.size > 0 && a.size <= 5242880;
+      }
+      function attachments(a) {
+        return a is list && a.size() <= 4
+          && (a.size() < 1 || attachment(a[0])) && (a.size() < 2 || attachment(a[1]))
+          && (a.size() < 3 || attachment(a[2])) && (a.size() < 4 || attachment(a[3]));
+      }
+      function validLesson(p) {
+        return p.keys().hasOnly(['id','ownerId','studentId','studentName','grade','teacherName','teacherEmail',
+                                 'lessonDate','week','createdAt','courses','records','attachments'])
+          && rowId(itemId) && p.id == itemId && rowId(p.studentId)
+          && p.studentName is string && p.studentName.size() > 0 && p.studentName.size() <= 100
+          && p.grade is string && p.grade.size() <= 80
+          && p.teacherName is string && p.teacherName.size() <= 100 && p.teacherEmail == request.auth.token.email
+          && p.createdAt == request.time && p.week is int && p.lessonDate is string
+          && p.courses is list && p.courses.size() == 1 && validCourse(p.courses[0])
+          && p.records is list && (p.records.size() == 0 || (p.records.size() == 1 && validRecord(p.records[0],p)))
+          && attachments(p.attachments);
+      }
+      function linkedAlert(p) {
+        let ref = /databases/$(database)/documents/academyOwners/$(p.ownerId)/inbox/$(itemId);
+        let alert = getAfter(ref).data;
+        let view = get(/databases/$(database)/documents/familyViews/$(alert.familyKey)).data;
+        return !exists(ref) && alert.kind == 'alert' && alert.id == itemId && alert.ownerId == p.ownerId
+          && alert.createdAt == request.time && alert.studentId == p.studentId
+          && alert.week == p.week && alert.lessonDate == p.lessonDate
+          && view.ownerId == p.ownerId && view.studentId == p.studentId
+          && view.studentName == p.studentName && view.grade == p.grade;
+      }
+      allow get, list: if staff();
+      allow create: if owner(request.resource.data.ownerId) && validLesson(request.resource.data)
+        && linkedAlert(request.resource.data);
+      allow update, delete: if false;
+    }
+    // Only files specifically selected for the published lesson can be shared.
+    function selectedFile(p,lesson,meta) {
+      return lesson.id == p.alertId && lesson.ownerId == p.ownerId && lesson.studentId == p.studentId
+        && meta.id == p.fileId && meta.studentId == p.studentId
+        && {'id': meta.id, 'name': meta.name, 'size': meta.size, 'type': meta.type} in lesson.attachments;
+    }
+    match /staffFileGrants/{uid}/files/{fileId} {
+      function newLesson(p) {
+        let ref = /databases/$(database)/documents/staffLessons/$(p.alertId);
+        let lesson = getAfter(ref).data;
+        let meta = get(/databases/$(database)/documents/academyOwners/$(uid)/files/$(fileId)).data;
+        return !exists(ref) && lesson.createdAt == request.time && selectedFile(p,lesson,meta);
+      }
+      function validGrant(p) {
+        return owner(uid) && p.keys().hasOnly(['ownerId','studentId','fileId','alertId'])
+          && p.ownerId == uid && p.fileId == fileId && rowId(fileId) && rowId(p.studentId)
+          && rowId(p.alertId) && newLesson(p);
+      }
+      allow create: if validGrant(request.resource.data);
+      allow update: if validGrant(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alertId']);
+      allow get, list, delete: if false;
+    }
+    function staffCanDownload(uid,fileId) {
+      let grant = get(/databases/$(database)/documents/staffFileGrants/$(uid)/files/$(fileId)).data;
+      let lesson = get(/databases/$(database)/documents/staffLessons/$(grant.alertId)).data;
+      let meta = get(/databases/$(database)/documents/academyOwners/$(uid)/files/$(fileId)).data;
+      return grant.ownerId == uid && grant.fileId == fileId && selectedFile(grant,lesson,meta);
     }
     match /academyOwners/{uid}/files/{fileId} {
       allow get: if owner(uid); allow list: if false;
@@ -153,7 +343,9 @@ service cloud.firestore {
         && request.resource.data.chunkCount is int && request.resource.data.chunkCount >= 1 && request.resource.data.chunkCount <= 14;
       allow delete: if owner(uid);
       match /chunks/{chunkId} {
-        allow get: if owner(uid) || linkedParentFile(uid, fileId); allow list: if false;
+        allow get: if owner(uid) || linkedParentFile(uid, fileId)
+          || (staff() && staffCanDownload(uid,fileId));
+        allow list: if false;
         allow create, update: if owner(uid)
           && request.resource.data.keys().hasOnly(['index', 'data'])
           && request.resource.data.index is int && request.resource.data.index >= 0 && request.resource.data.index < 14
@@ -166,7 +358,7 @@ service cloud.firestore {
     match /academyNotices/{postId} {
       function validPost(p) {
         return p.keys().hasOnly(['id','ownerId','title','body','kind','amount','status','pinned','dueDate','createdAt'])
-          && owner(p.ownerId) && p.id == postId
+          && academyAuthor(p.ownerId) && p.id == postId
           && p.title is string && p.title.size() > 0 && p.title.size() <= 200
           && p.body is string && p.body.size() > 0 && p.body.size() <= 20000
           && p.kind in ['notice','payment','question']
@@ -175,15 +367,15 @@ service cloud.firestore {
           && p.dueDate is string && p.dueDate.size() <= 10
           && p.createdAt is string && p.createdAt.size() <= 40;
       }
-      allow get, list: if member();
+      allow get, list: if academyUser();
       allow create: if validPost(request.resource.data);
-      allow update: if owner(resource.data.ownerId) && validPost(request.resource.data)
+      allow update: if academyAuthor(resource.data.ownerId) && validPost(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if owner(resource.data.ownerId);
+      allow delete: if academyAuthor(resource.data.ownerId);
     }
     match /academyLibrary/{bookId} {
-      allow get, list: if member() || activeFamily();
-      allow create: if owner(request.resource.data.ownerId)
+      allow get, list: if academyUser() || activeFamily();
+      allow create: if academyAuthor(request.resource.data.ownerId)
         && request.resource.data.keys().hasOnly(['id', 'ownerId', 'name', 'type', 'size', 'createdAt', 'chunkCount'])
         && request.resource.data.id == bookId
         && request.resource.data.name is string && request.resource.data.name.size() <= 300
@@ -191,20 +383,20 @@ service cloud.firestore {
         && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 5242880
         && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 40
         && request.resource.data.chunkCount is int && request.resource.data.chunkCount >= 1 && request.resource.data.chunkCount <= 14;
-      allow delete: if owner(resource.data.ownerId);
+      allow delete: if academyAuthor(resource.data.ownerId);
       match /chunks/{chunkId} {
-        allow get: if (member() || activeFamily()) && exists(/databases/$(database)/documents/academyLibrary/$(bookId));
-        allow create: if member() && request.resource.data.keys().hasOnly(['index', 'data'])
+        allow get: if (academyUser() || activeFamily()) && exists(/databases/$(database)/documents/academyLibrary/$(bookId));
+        allow create: if academyUser() && request.resource.data.keys().hasOnly(['index', 'data'])
           && request.resource.data.index is int && request.resource.data.index >= 0 && request.resource.data.index < 14
           && request.resource.data.data is bytes && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 393216
-          && owner(getAfter(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
-        allow delete: if owner(get(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
+          && academyAuthor(getAfter(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
+        allow delete: if academyAuthor(get(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
       }
     }
     // Relay accounts are provisioned outside the application. Clients cannot
     // grant, inspect, or remove their own relay authorization.
     function relay() {
-      return parent() && exists(/databases/$(database)/documents/pushRelay/$(request.auth.uid));
+      return anonymousUser() && exists(/databases/$(database)/documents/pushRelay/$(request.auth.uid));
     }
     match /pushRelay/{uid} {
       allow read, write: if false;
@@ -223,16 +415,19 @@ service cloud.firestore {
           && deviceId.matches('^[A-Za-z0-9_-]{1,100}$')
           && p.keys().hasOnly(['userId','ownerId','role','familyKey','subscription','createdAt','teacherEmail'])
           && p.createdAt == request.time && validSubscription(p.subscription)
-          && ((p.role == 'teacher' && owner(p.ownerId) && p.familyKey == ''
-               && p.teacherEmail is string && p.teacherEmail == request.auth.token.email)
+          && ((p.role == 'teacher' && p.ownerId == request.auth.uid && p.familyKey == ''
+               && ((owner(p.ownerId) && p.teacherEmail is string && p.teacherEmail == request.auth.token.email)
+                   || (!('teacherEmail' in p) && staff())))
               || (p.role == 'parent' && !('teacherEmail' in p) && activeFamily() && p.familyKey == sessionKey()
                   && p.ownerId == familyData().ownerId));
       }
       function activeDevice(p) {
         return (p.role == 'teacher' && p.ownerId == p.userId && p.familyKey == ''
-                && p.teacherEmail is string
-                && exists(/databases/$(database)/documents/teacherAccess/$(p.teacherEmail)))
+                && (('teacherEmail' in p && p.teacherEmail is string
+                    && exists(/databases/$(database)/documents/teacherAccess/$(p.teacherEmail)))
+                    || (!('teacherEmail' in p) && activeStaffDevice(p.userId))))
           || (p.role == 'parent' && familyKey(p.familyKey)
+              && !exists(/databases/$(database)/documents/staffSessions/$(p.userId))
               && get(/databases/$(database)/documents/familySessions/$(p.userId)).data.key == p.familyKey
               && get(/databases/$(database)/documents/familyViews/$(p.familyKey)).data.ownerId == p.ownerId);
       }
@@ -254,7 +449,7 @@ service cloud.firestore {
           && jobId == p.kind + '_' + p.refId && p.createdAt == request.time && p.status == 'pending';
       }
       function publishedBy(p) {
-        return owner(p.ownerId) && p.familyKey == ''
+        return academyAuthor(p.ownerId) && p.familyKey == ''
           && ((p.kind == 'post' && getAfter(/databases/$(database)/documents/academyNotices/$(p.refId)).data.ownerId == p.ownerId)
               || (p.kind == 'book' && getAfter(/databases/$(database)/documents/academyLibrary/$(p.refId)).data.ownerId == p.ownerId));
       }

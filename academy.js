@@ -1,3 +1,7 @@
+import { makeStaff } from './staff.js';
+import { makeCatalog } from './catalog.js';
+import { makeLessonView } from './lesson-view.js';
+import { catalogSnapshot, outstanding, replaceBooks } from './shared-data.js';
 import { inboxUI } from './inbox-ui.js';
 import { endOfClass, feedbackTarget } from './academy-domain.js';
 import { familyViews } from './family.js';
@@ -28,6 +32,8 @@ const icon = (name) =>
       next: '<path d="m9 6 6 6-6 6"/>',
       plus: '<path d="M12 5v14M5 12h14"/>',
       edit: '<path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Zm10-10 4 4M13 21h8"/>',
+      case: '<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12q9 4 18 0m-9 0v4"/>',
+      shelf: '<path d="M3 4h4v16H3zM7 4h4v16H7zm6 1 4-1 4 15-4 1zM3 8h8m-8 9h8"/>',
       logic: '<circle cx="8.5" cy="10" r="6"/><circle cx="15.5" cy="14" r="6"/>',
       atom: '<ellipse cx="12" cy="12" rx="4" ry="11" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="4" ry="11" transform="rotate(-45 12 12)"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
       pen: '<path d="M4 20 16 8M6 18c-1-6 3-12 8-14 3-1 5-1 7-1 0 3-1 5-2 7l-3 1 1 2c-2 3-6 5-11 5Z"/>',
@@ -146,10 +152,12 @@ const needStorage = () => {
   return false;
 };
 const pages = {
-  schedule: '스케줄',
+  schedule: '일정',
   courses: '강좌',
   students: '학생 관리',
   notices: '공지사항',
+  library: '도서관',
+  work: '업무',
   settings: '설정',
 };
 
@@ -159,10 +167,10 @@ let boardLive = false,
   boardToken = 0,
   boardStatus = '',
   boardError = '';
-const accountKey = (s) => s.user?.uid || s.mode;
+const accountKey = (s) => s.user?.uid ? s.mode + ':' + s.user.uid : s.mode;
 async function refreshBoard() {
   if (boardLive) return;
-  if (route !== 'notices' || snapshot.mode !== 'cloud' || !snapshot.canWrite) return;
+  if (route !== 'notices' || !schoolMode() || !snapshot.canWrite) return;
   const token = ++boardToken;
   boardStatus = 'loading';
   boardError = '';
@@ -183,6 +191,7 @@ async function refreshBoard() {
   }
 }
 const standalone = () =>
+  new URLSearchParams(location.search).get('app') === '1' ||
   window.matchMedia('(display-mode: standalone)').matches ||
   navigator.standalone === true ||
   document.referrer.startsWith('android-app://');
@@ -220,6 +229,18 @@ window.addEventListener('appinstalled', () => {
   document.querySelectorAll('.install-link').forEach((el) => (el.hidden = true));
   toast('문해와 사유를 설치했습니다.');
 });
+$('#copy-widget').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  try {
+    const res = await fetch('/iphone-widget.txt');
+    if (!res.ok) throw Error();
+    const source = await res.text();
+    if (!source.includes('Variables used by Scriptable')) throw Error();
+    await navigator.clipboard.writeText(source);
+    button.textContent = '복사 완료';
+  } catch { button.textContent = '파일 다운로드를 이용해 주세요'; }
+  setTimeout(()=>button.textContent='위젯 코드 복사',3000);
+});
 $('#go-home').addEventListener('click', () => installer.close());
 installer.addEventListener('close', () => {
   if (location.hash === '#install') history.replaceState(null, '', '#schedule');
@@ -241,11 +262,69 @@ const mail = inboxUI({
     if (route === 'notices' && !document.querySelector('#main input:focus')) render();
   },
   openStudent: (id) => {
-    location.hash = '#students/' + encodeURIComponent(id) + '/learning';
+    if (route === 'students' && $('#student-pane')) {
+      const row = [...document.querySelectorAll('[data-roster-id]')].find(el=>el.dataset.rosterId===id);
+      showStudent(id,'learning',{ link:true,date:row?.dataset.latest,cid:row?.dataset.latestCid });
+    } else {
+      location.hash = '#students/' + encodeURIComponent(id) + '/learning';
+      window.addEventListener('hashchange',()=>revealStudent(true),{once:true});
+    }
   },
 });
+const schoolMode = () => ['cloud','staff'].includes(snapshot.mode);
+const isStaff = () => snapshot.mode === 'staff';
+let shelf = null, stopShelf, shelfKey = '', shelfError = '';
+const schoolUI = { get:data, mode:()=>snapshot.mode, esc, icon, header, empty, openDialog,
+  confirmDelete, toast, dateKey, prettyDate, render };
+const office = makeStaff({ ...schoolUI, save:persist });
+const lessonView = makeLessonView({ ...schoolUI, watch:store.watchLessons, download:store.downloadLessonFile });
+const catalog = makeCatalog({
+  ...schoolUI, books:()=>shelf?.books || [],
+  counts:()=>snapshot.mode === 'demo' ? outstanding(data().loans) : shelf?.counts || new Map(),
+  saveBooks: async (next, previous) => {
+    const key = shelfKey;
+    if (!key || !shelf) throw Error('도서 목록을 다시 열어 주세요.');
+    if (snapshot.mode === 'demo') shelf = replaceBooks({ ...shelf, counts:outstanding(data().loans) },previous,next);
+    else {
+      const changed = await store.saveBooks(next,previous);
+      if (key !== shelfKey) return;
+      if (changed.revision >= (shelf?.revision || 0)) shelf = changed;
+    }
+    render();
+  },
+  saveLoans: loans => persist({ ...data(), loans }),
+});
+function syncCatalog() {
+  const key = snapshot.mode === 'demo' ? 'demo' : schoolMode() && (snapshot.canWrite || snapshot.status==='saving')
+    ? snapshot.mode + '-' + snapshot.user?.uid : '';
+  if (key === shelfKey) return;
+  stopShelf?.();
+  shelf = null;
+  shelfKey = key;
+  shelfError = '';
+  office.reset();
+  catalog.reset();
+  lessonView.reset();
+  if (!key) return;
+  if (key === 'demo') { shelf = catalogSnapshot(null); return; }
+  stopShelf = store.watchCatalog((current) => {
+    if (key !== shelfKey || (shelf && current.revision < shelf.revision)) return;
+    shelf = current;
+    if (route === 'library') render();
+  }, (e) => {
+    if (key !== shelfKey) return;
+    shelfError = e.message;
+    if (route === 'library') render();
+  });
+}
+function staffSettings() {
+  return header('설정') + `<section class="panel"><div class="panel-header"><h2>실무자 계정</h2></div>
+  <div class="panel-body"><dl class="info-list settings-summary">
+  <dt>실무자 공용</dt><dd>일정 · 학생 · 업무</dd><dt>강사와 공유</dt><dd>공지사항 · 도서관</dd></dl>
+  <div class="settings-actions">${btn('로그아웃','logout','secondary')}${installLink()}</div></div></section>`;
+}
 const family = familyViews({ esc, icon, btn, empty, prettyDate });
-let loginRole = location.hash === '#parent' ? 'parent' : location.hash === '#teacher' ? 'teacher' : '';
+let loginRole = location.hash === '#staff' ? 'staff' : location.hash === '#parent' ? 'parent' : location.hash === '#teacher' ? 'teacher' : '';
 let familyTab = 'records',
   loginError = '';
 async function selectFamilyTab(id) {
@@ -319,12 +398,13 @@ function revokeFamily(id) {
 document.addEventListener(
   'submit',
   safe(async (e) => {
-    if (e.target.id !== 'parent-login') return;
+    if (!['parent-login', 'staff-login'].includes(e.target.id)) return;
     e.preventDefault();
     const f = new FormData(e.target);
     loginError = '';
     try {
-      await store.loginParent(f.get('phone'), f.get('code'));
+      if (e.target.id === 'staff-login') await store.loginStaff(f.get('entry'));
+      else await store.loginParent(f.get('phone'), f.get('code'));
     } catch (err) {
       loginError = err.message;
       render();
@@ -332,9 +412,18 @@ document.addEventListener(
   }),
 );
 
+// Some mobile keyboards disable Korean composition for native password inputs.
+document.addEventListener('focusin', event => {
+  const field = event.target;
+  if (field.matches('.office-entry') && CSS.supports('-webkit-text-security','disc')) {
+    field.type = 'text';
+    field.autocomplete = 'off';
+    field.spellcheck = false;
+  }
+});
 function routeFromHash() {
   const [page, id, tab, cid] = location.hash.slice(1).split('/');
-  if (snapshot.mode === 'none' && ['parent', 'teacher'].includes(page)) loginRole = page;
+  if (snapshot.mode === 'none' && ['parent', 'teacher', 'staff'].includes(page)) loginRole = page;
   if (page === 'install') openInstaller();
   else if (installer.open) installer.close();
   const previous = route,
@@ -343,15 +432,20 @@ function routeFromHash() {
   chosenCourse = route === 'courses' ? id || '' : route === 'students' ? cid || '' : '';
   chosenStudent = route === 'students' ? id || '' : '';
   studentTab = ['feedback', 'loans', 'attachments'].includes(tab) ? tab : 'learning';
-  search = '';
+  if (previous !== 'students' || route !== 'students') search = '';
   postKind = route === 'notices' && ['library', 'payment', 'notice', 'question'].includes(id) ? id : 'all';
   render();
   if (route === 'notices' && (previous !== route || (previousKind === 'library') !== (postKind === 'library')))
     refreshBoard();
-  if (previous !== 'courses' || route !== 'courses') window.scrollTo(0, 0);
+  if (previous !== route || !['courses','students'].includes(route)) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', routeFromHash);
 function render() {
+  if ((isStaff() && route === 'courses') || (!isStaff() && snapshot.mode !== 'none' && route === 'work')) route = 'schedule';
+  const staff = isStaff();
+  $('nav [data-route="courses"]').hidden = staff;
+  $('nav [data-route="work"]').hidden = !staff;
+
   document.title = `${pages[route]} · 문해와 사유`;
   document.querySelectorAll('[data-route]').forEach((n) => {
     const active = n.dataset.route === route;
@@ -363,7 +457,7 @@ function render() {
   const ready = snapshot.mode !== 'none';
   status.hidden = !ready && !labels[snapshot.status];
   status.dataset.state = snapshot.status;
-  status.textContent = labels[snapshot.status] || (snapshot.mode === 'cloud' ? '계정에 저장됨' : '기기 저장');
+  status.textContent = labels[snapshot.status] || (staff ? '실무자 공용' : snapshot.mode === 'cloud' ? '계정에 저장됨' : '기기 저장');
   const demo = snapshot.mode === 'demo';
   if (demo) status.hidden = true;
   $('.gear').hidden = demo;
@@ -395,10 +489,14 @@ function render() {
     return;
   }
   const views = {
-    schedule: renderSchedule,
+    schedule: staff ? () => office.page('schedule') : renderSchedule,
+    work: () => office.page('work'),
+    library: () => shelfError ? header('도서관') + empty(shelfError) :
+      shelf ? catalog.page() : header('도서관') + empty('도서 목록을 불러오는 중입니다.'),
     courses: renderCourses,
-    students: () =>
+    students: staff ? () => office.page('students') : () =>
       records.students({
+        split: true,
         chosenStudent,
         chosenCourse,
         filterCourse,
@@ -416,19 +514,28 @@ function render() {
             search,
             books,
             sharedPosts,
-            accountId: snapshot.user?.uid,
+            staff,
+            accountId: staff ? 'staff-shared' : snapshot.user?.uid,
             loading: boardStatus === 'loading',
             error: boardError,
           }),
     settings: () =>
       demo
         ? header('미리보기') + '<a href="/" class="btn primary">로그인 화면</a>'
-        : records.settings({ snapshot, installAction: installLink() }),
+        : staff ? staffSettings() : records.settings({ snapshot, installAction: installLink() +
+          (snapshot.user?.staffManager ? btn('실무자 입력어 변경','staff-code','secondary') : '') }),
   };
+  const rosterTop = $('.student-roster .table-scroll')?.scrollTop || 0;
+  const openSections = [...document.querySelectorAll('#student-pane details[open]')].map(n=>n.className);
   $('#main').innerHTML =
     (snapshot.error ? `<div class="callout error" role="alert">${esc(snapshot.error)}</div>` : '') +
     (demo ? mail.strip() : '') +
     views[route]();
+  const rosterScroll = $('.student-roster .table-scroll');
+  if (rosterScroll) {
+    rosterScroll.scrollTop = rosterTop;
+    document.querySelectorAll('#student-pane details').forEach(n=>{n.open=openSections.includes(n.className);});
+  }
   if (snapshot.status === 'saving')
     document.querySelectorAll('#main input,#main select,#main [data-action],#main label.btn').forEach((n) => {
       n.disabled = true;
@@ -546,6 +653,7 @@ function renderCourses() {
     (s) => (recordFor(s.id, current.id)?.attendance || 'unmarked') === 'unmarked',
   );
   const actions =
+    (records.starterCourseButton?.(current.id) || '') +
     (data().courses.length < 20 ? btn(icon('plus') + '강좌', 'course-new', 'secondary') : '') +
     btn(icon('edit') + '시간표 편집', 'course-edit', 'secondary', `data-id="${current.id}"`) +
     btn(icon('plus') + '학생 등록', 'student-new', 'primary', `data-course="${current.id}"`);
@@ -599,6 +707,7 @@ function recordSelect(sid, cid, field, value, options) {
     .join('')}</select>`;
 }
 const records = makeRecords({
+  split: true,
   weekButton: mail.weekButton,
   esc,
   icon,
@@ -615,6 +724,55 @@ const records = makeRecords({
   attendanceLabels,
   taskLabels,
   header,
+});
+function showStudent(id, tab='learning', { date, cid, link=false }={}) {
+  const pane = $('#student-pane'), s = student(id);
+  if (!pane || (id && !s)) return;
+  chosenStudent = id;
+  studentTab = tab;
+  chosenCourse = cid || s?.courseIds[0] || '';
+  if (date) recordDate = date;
+  history.replaceState(null,'', id ? `#students/${encodeURIComponent(id)}/${tab}/${encodeURIComponent(chosenCourse)}` : '#students');
+  document.querySelectorAll('[data-roster-id]').forEach((tr) =>
+    tr.classList.toggle('selected-row',tr.dataset.rosterId === id));
+  if (!s) { pane.replaceChildren(); return; }
+  pane.innerHTML = records.studentDetail(s,{ chosenCourse, studentTab, recordDate,
+    invite:snapshot.mode === 'cloud' ? family.invite : null });
+  revealStudent(link);
+}
+function revealStudent(link=false) {
+  const pane = $('#student-pane');
+  if (!pane || !pane.childElementCount) return;
+  if (link) {
+    const invite = $('.student-link',pane);
+    if (invite) { invite.open = true; invite.scrollIntoView({block:'nearest'}); }
+  } else if (pane.getBoundingClientRect().top > innerHeight - 210) {
+    pane.scrollIntoView({ block:'start' });
+  }
+}
+function changeStudentTab(tab) {
+  const s = student(chosenStudent), panel = $('#student-tab-panel');
+  if (!s || !panel) return;
+  studentTab = tab;
+  history.replaceState(null,'',`#students/${encodeURIComponent(s.id)}/${tab}/${encodeURIComponent(chosenCourse)}`);
+  document.querySelectorAll('#student-pane [data-action="student-tab"]').forEach((b) => {
+    const selected = b.dataset.id === tab;
+    b.classList.toggle('active',selected);
+    b.setAttribute('aria-selected',String(selected));
+  });
+  panel.innerHTML = records.studentPanel(s,chosenCourse || s.courseIds[0],tab,recordDate);
+}
+document.addEventListener('click',(event) => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const anchor = event.target.closest('[data-roster-id] a[href^="#students/"]');
+  if (!anchor) return;
+  event.preventDefault();
+  const row = anchor.closest('[data-roster-id]');
+  const tab = anchor.hash.split('/')[2] || 'learning';
+  if (row.dataset.rosterId === chosenStudent && $('#student-tab-panel')) {
+    changeStudentTab(tab);
+    revealStudent();
+  } else showStudent(row.dataset.rosterId, tab, { date:row.dataset.latest, cid:row.dataset.latestCid });
 });
 function field(label, name, value = '', type = 'text', attrs = '') {
   return `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
@@ -865,7 +1023,8 @@ function editLoan(id = '', sid = '') {
   };
   openDialog(
     id ? '도서 대여 편집' : '도서 대여 등록',
-    field('도서명 *', 'title', l.title, 'text', 'required maxlength="200"') +
+    field('도서명 *', 'title', l.title, 'text', 'required maxlength="300" list="catalog-titles"') +
+      `<datalist id="catalog-titles">${(shelf?.books||[]).map(b=>`<option value="${esc(b.title)}"></option>`).join('')}</datalist>` +
       field('대여일 *', 'borrowedAt', l.borrowedAt, 'date', 'required') +
       field('반납 예정일', 'dueAt', l.dueAt, 'date') +
       field('반납일', 'returnedAt', l.returnedAt, 'date'),
@@ -894,10 +1053,10 @@ function editPost(old) {
     pinned: false,
     createdAt: new Date().toISOString(),
   };
-  const cloud = snapshot.mode === 'cloud';
+  const cloud = schoolMode();
   const isShared = cloud && (old ? Boolean(p.ownerId) : p.kind === 'notice');
   const scope = cloud
-    ? `<label class="field span-2">공개 범위<select name="scope" id="post-scope" ${old ? 'disabled' : ''}><option value="public" ${isShared ? 'selected' : ''}>전체 로그인 계정</option><option value="private" ${isShared ? '' : 'selected'}>나만 보기</option></select></label>`
+    ? `<label class="field span-2">공개 범위<select name="scope" id="post-scope" ${old ? 'disabled' : ''}><option value="public" ${isShared ? 'selected' : ''}>강사 · 실무자 전체</option><option value="private" ${isShared ? '' : 'selected'}>${isStaff() ? '실무자 공용' : '나만 보기'}</option></select></label>`
     : '';
   const links = `<div class="form-grid span-2" id="private-links" ${isShared ? 'hidden' : ''}><label class="field">강좌<select name="courseId">${courseOptions(p.courseId, '전체 강좌')}</select></label><label class="field">학생<select name="studentId">${studentsOptions(p.studentId)}</select></label></div>`;
   openDialog(
@@ -991,6 +1150,12 @@ document.addEventListener(
         snapshot.error = '';
         render();
       },
+      'role-staff': () => {
+        loginRole = 'staff';
+        loginError = '';
+        snapshot.error = '';
+        render();
+      },
       'role-teacher': () => {
         loginRole = 'teacher';
         loginError = '';
@@ -1036,6 +1201,14 @@ document.addEventListener(
       },
       'install-app': openInstaller,
       login: () => store.login(),
+      'staff-code': () => openDialog('실무자 입력어 변경',
+        `<label class="field span-2">새 입력어<input class="office-entry" name="entry" type="password" maxlength="128" required autocomplete="new-password"></label>
+        <label class="field span-2">한 번 더 입력<input class="office-entry" name="repeat" type="password" maxlength="128" required autocomplete="new-password"></label>
+        <p class="span-2 muted-text">변경하면 실무자는 새 입력어로 다시 로그인해야 합니다.</p>`,
+        async f => {
+          if (f.get('entry') !== f.get('repeat')) throw Error('두 입력어가 다릅니다.');
+          await store.replaceEntry(f.get('entry'));
+        }, '변경'),
       local: () => store.useLocal(),
       logout: async () => {
         loginRole = '';
@@ -1059,16 +1232,22 @@ document.addEventListener(
       },
       'course-edit': () => editCourse(id),
       'student-new': () => editStudent('', cid),
-      'student-edit': () => editStudent(id),
-      'student-tab': () => {
-        studentTab = id;
-        history.replaceState(
-          null,
-          '',
-          `#students/${chosenStudent}/${id}${chosenCourse ? '/' + chosenCourse : ''}`,
-        );
-        render();
+      'starter-delete': () => {
+        const before = data();
+        const { title, next } = records.starterRemoval(id);
+        confirmDelete(title, async () => {
+          if (before !== data()) throw Error('자료가 바뀌었습니다. 다시 확인해 주세요.');
+          await persist(next);
+          if (!course(filterCourse)) filterCourse = '';
+          if (route === 'students') {
+            if (id === 'sample-student') showStudent('');
+            render();
+          } else if (route === 'courses') location.hash = '#courses';
+        });
       },
+      'student-edit': () => editStudent(id),
+      'student-tab': () => changeStudentTab(id),
+      'pane-close': () => showStudent(''),
       'month-prev': () => moveMonth(-1),
       'month-next': () => moveMonth(1),
       today: () => selectDate(dateKey()),
@@ -1188,11 +1367,12 @@ document.addEventListener(
       await updateRecord(t.dataset.scoreStudent, t.dataset.scoreCourse, 'examScore', t.value);
     else if (t.id === 'record-date') {
       recordDate = t.value || dateKey();
-      render();
+      if (route === 'students' && $('#student-tab-panel')) changeStudentTab(studentTab);
+      else render();
     } else if (t.id === 'record-course') {
       chosenCourse = t.value;
       history.replaceState(null, '', `#students/${chosenStudent}/${studentTab}/${chosenCourse}`);
-      render();
+      changeStudentTab(studentTab);
     } else if (t.id === 'course-filter') {
       filterCourse = t.value;
       render();
@@ -1301,11 +1481,24 @@ store.subscribe((s) => {
     }
   }
   snapshot = s;
+  syncCatalog();
   mail.sync();
   render();
   if (enter || switched) refreshBoard();
 });
+const initialUrl = new URL(location.href);
+const widgetPage = initialUrl.searchParams.get('open');
+if (initialUrl.searchParams.get('app') === '1' && ['schedule','students','notifications'].includes(widgetPage)) {
+  initialUrl.searchParams.delete('open');
+  initialUrl.hash = widgetPage === 'notifications' ? 'inbox' : widgetPage;
+  history.replaceState(null, '', initialUrl.href);
+}
+if (!previewOnly && initialUrl.searchParams.has('preview')) {
+  initialUrl.searchParams.delete('preview');
+  initialUrl.hash = 'teacher';
+  history.replaceState(null, '', initialUrl.href);
+}
 routeFromHash();
-store.init().catch((e) => toast(e.message, true));
+store.init({ loginFirst: standalone() || ['#staff','#parent','#teacher'].includes(location.hash) }).catch((e) => toast(e.message, true));
 if ('serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});

@@ -107,6 +107,11 @@ const ui = familyViews({
 test('roles show only the chosen login and the phone form has two required credentials', () => {
   assert.doesNotMatch(ui.login(), /id="parent-login"|data-action="login"/);
   assert.match(ui.login({ role: 'teacher' }), /data-action="login"/);
+  const staff = ui.login({role:'staff'});
+  assert.match(staff, /id="staff-login"/);
+  assert.equal(staff.match(/<input /g).length,1);
+  assert.doesNotMatch(staff, /Google|이메일|preview=1|강사 화면 미리보기/);
+  assert.doesNotMatch(ui.login({role:'teacher'}), /preview=1/);
   const parent = ui.login({ role: 'parent' });
   assert.match(parent, /name="phone"/);
   assert.match(parent, /name="code"/);

@@ -8,7 +8,7 @@ test('installation provides standalone, maskable and Apple home screen icons', a
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.name, '문해와 사유');
   assert.equal(manifest.scope, '/');
-  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.start_url, '/?app=1');
   assert.ok(manifest.icons.some((x) => x.purpose === 'maskable'));
   const html = await source('index.html');
   assert.match(html, /apple-touch-icon[^>]*app-180\.png/);

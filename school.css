@@ -1,0 +1,106 @@
+.family-login-shell {width:min(100%,448px);padding:32px}
+.family-login-brand {margin:2px auto 24px}
+.login-heading {font-size:15px;font-weight:650;color:var(--navy);text-align:center;margin:0 0 14px;letter-spacing:-.035em}
+.family-role-list {grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.family-role {padding:15px 4px;gap:5px;min-height:108px;word-break:keep-all}
+.family-role-icon {color:#496991}
+.family-role small {color:#687e99}
+.family-role-selected {border-color:#446fa3;background:#eff6ff;box-shadow:inset 0 0 0 .5px #446fa3}
+.family-login .family-button-google {min-height:45px}
+nav a[hidden] {display:none!important}
+.topbar nav {grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(min-width:881px) and (max-width:1110px) {
+  .topbar {gap:26px}
+  .topbar nav {gap:19px}
+  .brand img {width:138px}
+  .account {gap:8px}
+}
+@media(max-width:880px) {
+  .topbar nav {gap:12px}
+  #storage-status {max-width:84px;font-size:11px}
+}
+@media(max-width:670px),(display-mode: standalone) and (max-width:880px) {
+  .topbar nav {gap:0}
+  .family-login-shell {padding:25px 19px;border-radius:14px}
+  .family-login-brand .family-logo {width:185px}
+  .family-role {min-height:96px}
+  .family-role-list {gap:6px}
+  .family-role small {font-size:10.5px}
+  nav a {letter-spacing:-.035em;font-size:11px;min-width:0}
+}
+@media(max-width:370px) {
+  .family-login-shell {padding-inline:13px}
+  .topbar .account #storage-status {display:none}
+}
+.student-roster .table-scroll {max-height:clamp(205px,34dvh,390px);overflow:auto;overscroll-behavior:contain;scroll-padding-top:40px}
+.student-roster .student-table th {position:sticky;top:0;z-index:1;background:#f8fafd}
+.student-roster .student-table .selected-row>td {background:#edf4fd}
+.student-roster .student-table .selected-row>td:first-child {box-shadow:inset 3px 0 var(--blue)}
+.student-roster .student-table td {padding-block:9px}
+.student-roster .student-table .student-cell {gap:9px}
+.student-roster .student-table .record-fact {min-width:36px}
+.recent-lesson {display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:#495d79}
+.recent-lesson time {white-space:nowrap;font-variant-numeric:tabular-nums}
+.recent-lesson .mail-week {margin:0;gap:6px;white-space:nowrap}
+.recent-lesson .mail-week>span {font-size:11px}
+#student-pane {margin-top:18px;scroll-margin-top:64px}
+#student-pane:empty {display:none}
+#student-pane > .page-header {margin-bottom:6px}
+#student-pane h1 {font-size:20px}
+#student-pane .student-subline {margin:0 0 6px;min-height:0}
+#student-pane .student-notes,#student-pane .student-link {display:inline-block;vertical-align:top;cursor:pointer;margin:4px 16px 5px 0;font-size:12px;color:var(--muted)}
+#student-pane details[open] {display:block;margin-right:0}
+#student-pane .family-invite {margin:6px 0;padding:9px 12px}
+#student-pane .detail-tabs {margin:5px 0 10px}
+.alert-hint {color:#506981;font-size:12px;word-break:keep-all}
+.mail-form [data-alert-files]:empty {display:none}
+.mail-form .alert-files {min-width:0;border:none;display:grid;gap:5px}
+.mail-form .alert-files legend {font-size:12px;font-weight:600;padding-bottom:4px;color:var(--navy)}
+.mail-form .alert-files label {display:flex;flex-direction:row;align-items:center;font-size:12px;overflow-wrap:anywhere;cursor:pointer;min-height:25px}
+.mail-form .alert-files input[type=checkbox] {min-height:16px;width:16px;height:16px;flex:none;accent-color:var(--blue)}
+@media (min-width:671px) and (max-width:950px){
+  .student-table th,.student-table td {padding:8px 9px}
+  .recent-lesson {gap:4px}
+  .student-table .recent-lesson {max-width:145px}
+}
+@media (max-width:670px) {
+  .panel.student-roster:has(> .table-scroll > .student-table) > .table-scroll {max-height:min(37dvh,320px);overflow:auto}
+  .student-roster .student-table tr.selected-row {background:#f5f9ff;box-shadow:inset 3px 0 var(--blue)}
+  .student-roster .student-table .selected-row>td:first-child {box-shadow:none}
+  .student-roster .student-table .selected-row>td:nth-child(-n+2) {background:transparent}
+  .student-roster .student-table td:nth-child(6) {display:flex;align-items:center;gap:7px;grid-column:1/-1;background:transparent;padding:0}
+  .student-roster .student-table td:nth-child(6)::before {content:'최근 수업';font-size:11px;white-space:nowrap;margin:0}
+  .student-roster .student-table td:nth-child(-n+2) {padding:0}
+  .recent-lesson {flex:1;justify-content:space-between;gap:4px;font-size:11px}
+  .student-roster .student-table tbody tr {gap:6px}
+  #student-pane .detail-tabs {gap:16px}
+  #student-pane .header-actions {gap:4px}
+  #student-pane .feedback-list {overflow-wrap:anywhere}
+  #student-pane .panel-header {flex-wrap:wrap}
+}
+@media(max-width:670px) {
+  #student-tab-panel :is(.record-loans,.record-files) {display:block;width:100%;min-width:0}
+  #student-tab-panel :is(.record-loans,.record-files) thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  #student-tab-panel :is(.record-loans,.record-files) tbody {display:block;width:100%}
+  #student-tab-panel :is(.record-loans,.record-files) tr {display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px 15px;border-top:1px solid var(--rule)}
+  #student-tab-panel :is(.record-loans,.record-files) td {display:block;padding:0;text-align:left;min-width:0;white-space:normal;border:0;overflow-wrap:anywhere}
+  #student-tab-panel :is(.record-loans,.record-files) td:first-child {grid-column:1/-1;font-size:14px;max-width:100%}
+  #student-tab-panel :is(.record-loans,.record-files) td:last-child {grid-column:1/-1}
+  #student-tab-panel .record-loans td:nth-child(4) {grid-row:1;grid-column:2;justify-self:end}
+  #student-tab-panel .record-loans td:first-child {grid-row:1;grid-column:1/-1;padding-right:83px}
+  #student-tab-panel :is(.record-loans,.record-files) td::before {color:var(--muted);font-size:11px;display:block}
+  .record-loans td:nth-child(2)::before {content:'대출일'}
+  .record-loans td:nth-child(3)::before {content:'반납 예정일'}
+  .record-files td:nth-child(2)::before {content:'등록일'}
+  .record-files td:nth-child(3)::before {content:'크기'}
+  #student-tab-panel .record-files .file-name {white-space:normal;max-width:100%;overflow-wrap:anywhere}
+  #student-tab-panel .record-files .file-name svg {flex:none}
+  .student-roster .student-table td::before {color:#475e7c}
+}
+.office-entry{-webkit-text-security:disc}
+.widget-help{margin-top:8px;font-size:13px;line-height:1.65;color:#34557f}
+.widget-help summary{font-weight:650;cursor:pointer}
+.widget-help p{margin:6px 0 9px}
+.widget-help a:not(.btn){color:#28558e;text-decoration:underline;text-underline-offset:3px}
+.widget-help button{margin-right:8px}
+#installer .install-content{max-height:calc(90dvh - 64px);overflow:auto}

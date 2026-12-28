@@ -1,0 +1,189 @@
+.catalog-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(358px, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.catalog .panel-header {
+  min-height: 60px;
+  gap: 9px;
+}
+.catalog .panel-header h2 {
+  white-space: nowrap;
+}
+.catalog .panel-header h2 small {
+  color: var(--blue);
+  font-size: 13px;
+  margin-left: 4px;
+  font-weight: 600;
+}
+.catalog-search {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+}
+.catalog .catalog-search input {
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 11px 7px 33px;
+  font-size: 13px;
+}
+.catalog-search svg {
+  position: absolute;
+  left: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.catalog-books .catalog-search {
+  width: min(55%, 245px);
+}
+.catalog-find {
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.catalog-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px 88px 52px;
+  padding: 7px 18px;
+  align-items: center;
+  gap: 8px;
+  min-height: 49px;
+  font-size: 13px;
+  text-align: center;
+}
+.catalog-line + .catalog-line,
+.catalog-loan + .catalog-loan {
+  border-top: 1px solid var(--rule);
+}
+.catalog-columns {
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 34px;
+}
+.catalog-columns span:first-child, .catalog-title {
+  text-align: left;
+}
+.catalog-line:not(.catalog-columns):hover {
+  background: #f9fbff;
+}
+.catalog-title {
+  color: var(--navy);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  min-height: 32px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.catalog-title svg {
+  width: 13px;
+  height: 13px;
+  display: inline-block;
+  vertical-align: -1px;
+  margin-left: 6px;
+  color: #7d8fa8;
+}
+.catalog-title:hover, .catalog-title:hover svg {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.catalog-title small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.catalog-stock, .catalog-unspecified, .catalog-dates {
+  color: var(--muted);
+}
+.catalog-unspecified {
+  font-size: 12px;
+}
+.catalog-available {
+  color: var(--blue);
+}
+.catalog-zero {
+  color: var(--red);
+}
+.catalog-loan {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 18px;
+  overflow-wrap: anywhere;
+}
+.catalog-person, .catalog-dates {
+  display: flex;
+  align-items: center;
+  gap: 4px 9px;
+  flex-wrap: wrap;
+}
+.catalog-loan p {
+  margin: 4px 0;
+  color: var(--navy);
+  font-size: 13px;
+}
+.catalog-dates {
+  font-size: 12px;
+}
+.catalog-summary {
+  padding: 13px;
+  background: var(--soft);
+  border-radius: 9px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.catalog .catalog-mobile {
+  display: none;
+}
+@media (max-width: 940px) {
+  .catalog-panels {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .catalog .catalog-mobile {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-bottom: 12px;
+  }
+  .catalog .catalog-mobile .btn {
+    min-height: 34px;
+    font-size: 13px;
+  }
+  .catalog[data-catalog-panel="books"] .catalog-mine,
+  .catalog[data-catalog-panel="loans"] .catalog-books {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .catalog .panel-header, .catalog-find, .catalog-loan {
+    padding: 11px 12px;
+  }
+  .catalog .panel-header h2 {
+    font-size: 14px;
+  }
+  .catalog-line {
+    grid-template-columns: minmax(0,1fr) 40px 62px 45px;
+    gap: 4px;
+    padding-inline: 11px;
+  }
+  .catalog-title {
+    font-size: 13px;
+  }
+  .catalog .btn.small, .catalog .catalog-mine .segment .btn {
+    padding-inline: 7px;
+    min-height: 34px;
+  }
+  .catalog .header-actions .btn {
+    padding-inline: 11px;
+  }
+  .catalog-title svg {
+    width: 12px;
+    height: 12px;
+    margin-left: 3px;
+  }
+}

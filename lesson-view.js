@@ -1,0 +1,302 @@
+import { validDate } from './academy-domain.js';
+
+const attendanceLabels = { present: '출석', absent: '결석', late: '지각', excused: '공결' };
+const taskLabels = { done: '완료', missing: '미완료' };
+const display = (map, key) => (Object.hasOwn(map, key) ? map[key] : '미확인');
+const email = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+const hasId = (value) => typeof value === 'string' && value.length > 0;
+const compare = (a, b) => a.localeCompare(b, 'ko');
+const groupKey = (row) => JSON.stringify([row.ownerId, row.studentId]);
+const entries = (v) => (Array.isArray(v) ? v : []);
+
+function scopeFor(data, studentId) {
+  if (studentId === null) return { accept: () => true };
+  const student = data.students.find((s) => s.id === studentId);
+  if (!student?.name) return { error: '학생 정보를 다시 확인해 주세요.' };
+  const teacher = data.teachers.find((t) => t.id === student.teacherId);
+  const address = email(teacher?.email);
+  const duplicate = data.students.some(
+    (s) =>
+      s.id !== student.id &&
+      s.name === student.name &&
+      (!address ||
+        s.teacherId === student.teacherId ||
+        email(data.teachers.find((t) => t.id === s.teacherId)?.email) === address),
+  );
+  return {
+    student,
+    teacher,
+    address,
+    duplicate,
+    accept: (row) => row.studentName === student.name && (!address || email(row.teacherEmail) === address),
+  };
+}
+
+// Distinct teacher namespaces may use the same local student, course and attachment IDs.
+function indexRows(rows, scope) {
+  const identities = new Set();
+  const latest = new Map();
+  const sorted = entries(rows)
+    .filter(
+      (r) =>
+        r &&
+        hasId(r.id) &&
+        hasId(r.ownerId) &&
+        hasId(r.studentId) &&
+        hasId(r.studentName) &&
+        validDate(r.lessonDate) &&
+        scope.accept(r),
+    )
+    .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) || compare(b.id, a.id));
+  for (const row of sorted) {
+    const courses = entries(row.courses).filter((c) => hasId(c?.id));
+    const records = entries(row.records).filter(
+      (r) => hasId(r?.courseId) && (!r.date || r.date === row.lessonDate),
+    );
+    const ids = new Set(records.map((r) => r.courseId));
+    if (!ids.size) {
+      if (hasId(row.courseId)) ids.add(row.courseId);
+      else for (const c of courses) ids.add(c.id);
+    }
+    if (!ids.size) ids.add('');
+    for (const cid of ids) {
+      const key = JSON.stringify([row.ownerId, row.studentId, row.lessonDate, cid]);
+      if (latest.has(key)) continue;
+      const record = records.find((r) => r.courseId === cid);
+      const title = courses.find((c) => c.id === cid)?.title || '수업';
+      latest.set(key, { row, record, title });
+    }
+  }
+  const dates = new Map();
+  for (const lesson of latest.values()) {
+    const { row, record } = lesson;
+    if (!record && !entries(row.attachments).length) continue;
+    const key = groupKey(row);
+    identities.add(key);
+    if (!dates.has(row.lessonDate)) dates.set(row.lessonDate, new Map());
+    const group = dates.get(row.lessonDate);
+    if (!group.has(key)) group.set(key, { key, row, lessons: [] });
+    group.get(key).lessons.push(lesson);
+  }
+  return { dates, ambiguous: !!scope.student && (scope.duplicate || identities.size > 1 || !scope.address) };
+}
+
+export function makeLessonView({ get, mode, esc, icon, toast, prettyDate, dateKey, watch, download }) {
+  let dialog = null,
+    unsubscribe = null,
+    serial = 0;
+  let target = null,
+    day = '',
+    identity = '',
+    rows = [],
+    people = [],
+    files = [];
+  const staff = () => mode() === 'staff';
+  function reset() {
+    ++serial;
+    const old = dialog,
+      stop = unsubscribe;
+    dialog = unsubscribe = null;
+    target = null;
+    rows = [];
+    people = [];
+    files = [];
+    day = identity = '';
+    if (old?.open) old.close();
+    old?.remove();
+    stop?.();
+  }
+  const teacherLabel = (name, address) => [name, address].filter(Boolean).join(' · ') || '강사 미등록';
+  const heading = (scope) => `<div class="dialog-header"><div><h2 id="lesson-title">수업 기록</h2>
+    ${scope?.student ? `<p>${esc(scope.student.name)} · 담당 강사 ${esc(teacherLabel(scope.teacher?.name, scope.teacher?.email))}</p>` : ''}</div>
+    <button type="button" data-lesson-close class="btn ghost" aria-label="닫기">${icon('close')}</button></div>`;
+  const notice = (message) => `<div class="lv-empty" role="status">${esc(message)}</div>`;
+  function error() {
+    if (!staff()) return reset();
+    if (!dialog) return;
+    rows = [];
+    people = [];
+    files = [];
+    dialog.innerHTML = heading() + notice('기록을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.');
+    const stop = unsubscribe;
+    unsubscribe = null;
+    ++serial;
+    stop?.();
+  }
+  function checks(record) {
+    const score = String(record.examScore ?? '').trim();
+    const exam = [display(taskLabels, record.exam), score].filter(Boolean).join(' · ');
+    return `<dl class="lv-checks">${[
+      ['출석', display(attendanceLabels, record.attendance)],
+      ['과제', display(taskLabels, record.homework)],
+      ['시험', exam],
+    ]
+      .map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`)
+      .join('')}</dl>`;
+  }
+  function lessonCard({ row, record, title }) {
+    const week = Number.isInteger(row.week) && row.week > 0 ? `<span>${row.week}주차</span>` : '';
+    const available = [];
+    for (const attachment of entries(row.attachments)) {
+      if (!hasId(attachment?.id) || files.some((item) => item.attachment.id === attachment.id)) continue;
+      const n = files.push({ row, attachment }) - 1;
+      const bytes = Number(attachment.size);
+      const size =
+        Number.isFinite(bytes) && bytes > 0
+          ? bytes >= 1048576
+            ? (bytes / 1048576).toFixed(1) + ' MB'
+            : Math.ceil(bytes / 1024) + ' KB'
+          : '';
+      available.push(
+        `<button class="lv-file" type="button" data-lesson-file="${n}">${icon('file')}<span>${esc(attachment.name || '첨삭 파일')}<small>${size}</small></span><b>다운로드</b></button>`,
+      );
+    }
+    const feedback = record?.feedback
+      ? `<h4>피드백</h4><p class="lv-feedback">${esc(record.feedback)}</p>`
+      : '';
+    return `<article class="lv-card"><div class="lv-course"><h3>${esc(title)}</h3>${week}</div>
+      ${record ? checks(record) : ''}${feedback}${available.length ? '<h4>첨삭</h4>' + available.join('') : ''}</article>`;
+  }
+
+  function draw(preserve = false) {
+    if (!staff()) return reset();
+    if (!dialog) return;
+    const scope = scopeFor(get(), target);
+    const top = preserve ? dialog.querySelector('.lv-scroll')?.scrollTop || 0 : 0;
+    const focus = document.activeElement?.dataset?.lessonFilter;
+    files = [];
+    people = [];
+    const head = heading(scope);
+    if (scope.error) {
+      dialog.innerHTML = head + notice(scope.error);
+      return;
+    }
+    const { dates, ambiguous } = indexRows(rows, scope);
+    const days = [...dates.keys()].sort().reverse();
+    if (!days.length) {
+      day = identity = '';
+      dialog.innerHTML =
+        head +
+        notice(
+          scope.address
+            ? '학생 이름과 담당 강사 이메일이 일치하는 수업 기록이 없습니다.'
+            : '알림 전송이 완료된 수업 기록이 없습니다.',
+        );
+      return;
+    }
+    if (!dates.has(day)) day = days[0];
+    people = [...dates.get(day).values()].sort(
+      (a, b) =>
+        compare(a.row.studentName, b.row.studentName) ||
+        compare(a.row.teacherName || '', b.row.teacherName || '') ||
+        compare(a.key, b.key),
+    );
+    if (!people.some((p) => p.key === identity)) identity = '';
+    if (!identity && !ambiguous && people.length === 1) identity = people[0].key;
+    const current = people.find((p) => p.key === identity);
+    const duplicate = people.some((p, i) => i > 0 && people[i - 1].row.studentName === p.row.studentName);
+    const choices = people
+      .map(({ key, row, lessons }, i) => {
+        const teacher = teacherLabel(row.teacherName, row.teacherEmail);
+        const label = [row.studentName, row.grade, teacher, ...lessons.map((l) => l.title)]
+          .filter(Boolean)
+          .join(' · ');
+        return `<option value="${i}" ${key === identity ? 'selected' : ''}>${esc((duplicate ? `${i + 1}. ` : '') + label)}</option>`;
+      })
+      .join('');
+    const filters = `<div class="lv-filters"><label>수업일<select data-lesson-filter="date">
+      ${days.map((d) => `<option value="${d}" ${day === d ? 'selected' : ''}>${d.slice(0, 4)}년 ${esc(prettyDate(d))}${d === dateKey() ? ' · 오늘' : ''}</option>`).join('')}</select></label>
+      <label>학생 · 강사<select data-lesson-filter="person">${identity ? '' : '<option value="">학생 선택</option>'}${choices}</select></label></div>`;
+    const caution =
+      ambiguous || duplicate
+        ? `<p class="lv-warning">${ambiguous && !scope.address ? '담당 강사 이메일이 없습니다.' : '같은 이름의 학생 기록이 있습니다.'} 학년과 강사, 강의를 확인하고 선택해 주세요.</p>`
+        : '';
+    const info = current
+      ? `<div class="lv-person"><strong>${esc(current.row.studentName)}</strong>${esc(current.row.grade || '')}<small>${esc(teacherLabel(current.row.teacherName, current.row.teacherEmail))}</small></div>`
+      : '';
+    const body = current
+      ? info + current.lessons.map(lessonCard).join('')
+      : notice('학생을 선택하면 수업 기록이 표시됩니다.');
+    dialog.innerHTML = head + filters + caution + `<div class="lv-scroll">${body}</div>`;
+    const scroller = dialog.querySelector('.lv-scroll');
+    if (scroller) scroller.scrollTop = top;
+    if (focus === 'date' || focus === 'person')
+      dialog.querySelector(`[data-lesson-filter="${focus}"]`)?.focus({ preventScroll: true });
+  }
+  async function fileClick(button) {
+    if (!staff()) return reset();
+    const item = files[Number(button.dataset.lessonFile)];
+    const scope = scopeFor(get(), target);
+    if (
+      !item ||
+      scope.error ||
+      !scope.accept(item.row) ||
+      item.row.lessonDate !== day ||
+      groupKey(item.row) !== identity
+    )
+      return;
+    const token = serial;
+    button.disabled = true;
+    try {
+      await download(item.row, item.attachment);
+    } catch {
+      if (token === serial && staff()) toast('첨삭 파일을 내려받지 못했습니다. 다시 시도해 주세요.', true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  function open(id) {
+    if (!staff()) return;
+    reset();
+    const scope = scopeFor(get(), id);
+    if (scope.error) return toast(scope.error, true);
+    target = id;
+    const modal = document.createElement('dialog');
+    dialog = modal;
+    modal.className = 'lesson-view';
+    modal.setAttribute('aria-labelledby', 'lesson-title');
+    modal.innerHTML = heading(scope) + notice('수업 기록을 불러오는 중입니다.');
+    modal.addEventListener('close', () => {
+      if (dialog === modal) reset();
+    });
+    modal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-lesson-close]')) return reset();
+      const button = e.target.closest('[data-lesson-file]');
+      if (button) void fileClick(button);
+    });
+    modal.addEventListener('change', (e) => {
+      const filter = e.target.dataset.lessonFilter;
+      if (filter === 'date') day = e.target.value;
+      else if (filter === 'person')
+        identity = e.target.value === '' ? '' : people[Number(e.target.value)]?.key || '';
+      else return;
+      draw();
+    });
+    document.body.append(modal);
+    modal.showModal();
+    const token = serial;
+    try {
+      const stop = watch(
+        (data) => {
+          if (token !== serial) return;
+          rows = data;
+          draw(true);
+        },
+        () => {
+          if (token === serial) error();
+        },
+      );
+      if (token === serial) unsubscribe = stop;
+      else stop?.();
+    } catch {
+      if (token === serial) error();
+    }
+  }
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-lessons]');
+    if (!button || !staff()) return;
+    if (button.dataset.lessons === 'all') open(null);
+    else if (button.dataset.lessons === 'student' && button.dataset.studentId) open(button.dataset.studentId);
+  });
+  return { reset };
+}

@@ -4,6 +4,8 @@ const root = new URL('../', import.meta.url);
 await mkdir(new URL('public/', root), { recursive: true });
 const files = [
   'index.html',
+  'phone.html',
+  'phone.js',
   'academy.js',
   'academy.css',
   'academy-store.js',
@@ -16,6 +18,16 @@ const files = [
   'family-data.js',
   'family.js',
   'academy-demo.js',
+  'catalog.js',
+  'staff.js',
+  'staff.css',
+  'catalog.css',
+  'shared-data.js',
+  'staff-lessons.js',
+  'staff-key.js',
+  'school.css',
+  'lesson-view.js',
+  'lesson-view.css',
   'inbox-ui.js',
   'inbox-data.js',
   'inbox.css',
@@ -32,4 +44,5 @@ const files = [
   'offline.html',
 ];
 for (const file of files) await copyFile(new URL(file, root), new URL(`public/${file}`, root));
-console.log(`Built ${files.length} static files into ${fileURLToPath(new URL('public/', root))}`);
+await copyFile(new URL('ios-widget/academy.js', root), new URL('public/iphone-widget.txt', root));
+console.log(`Built ${files.length + 1} static files into ${fileURLToPath(new URL('public/', root))}`);

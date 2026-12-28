@@ -1,3 +1,5 @@
+import { demoData, exampleStudent } from './academy-demo.js';
+import { forLesson } from './staff-lessons.js';
 import { classWeek, sampleInbox, entries, typeNames } from './inbox-data.js';
 import { buildMessage, resolveInbox, checkBookRequest } from './communication.js';
 import { familyProjection } from './family-data.js';
@@ -32,7 +34,10 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
   const student = (id) => get().data.students.find((s) => s.id === id);
   const profile = () =>
     parentDemo && demo() ? familyProjection('demo', student('sample-student'), get().data) : get().profile;
-  const list = () => entries(messages, posts, books, parent());
+  let practice, examples = [];
+  const withExamples = () => get().mode === 'cloud' && exampleStudent(student('sample-student'));
+  const starter = () => withExamples() && !student('sample-student').parentKey;
+  const list = () => entries(withExamples() ? [...messages, ...examples] : messages, posts, books, parent());
   const unread = () => list().filter((m) => m.inbound && !seen.has(m.key));
   const dialog = document.createElement('dialog');
   dialog.className = 'mailbox';
@@ -107,7 +112,10 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       : ctx
         ? s.mode + '-' + s.user.uid + (s.mode === 'parent' ? '-' + s.profile.studentId : '')
         : '';
-    if (scope === key) return;
+    if (scope === key) {
+      if (scope && get().mode === 'cloud') refresh();
+      return;
+    }
     const token = ++accountSeq;
     stop.forEach((off) => off());
     stop = [];
@@ -117,6 +125,8 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     details.replaceChildren();
     dialog.replaceChildren();
     messages = [];
+    practice = withExamples() ? demoData() : null;
+    examples = practice ? sampleInbox().map(row=>({...row, example:true})) : [];
     books = [];
     posts = [];
     parentDemo = false;
@@ -211,7 +221,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
         ? `<a data-inbox="student" href="#students/${esc(s.id)}/${m.kind === 'request' || alert ? 'learning' : 'loans'}">학생 기록</a>`
         : '';
     const fresh = m.inbound && !seen.has(m.key);
-    return `<article class="mail-card ${fresh ? 'is-new' : ''}"><div class="mail-line"><strong>${category}</strong>${badge ? `<span>${badge}</span>` : ''}<time>${fmt(m.date)}</time></div>
+    return `<article class="mail-card ${fresh ? 'is-new' : ''}"><div class="mail-line"><strong>${m.example ? '예시 · ' : ''}${category}</strong>${badge ? `<span>${badge}</span>` : ''}<time>${fmt(m.date)}</time></div>
     ${from ? `<div class="mail-from">${from}</div>` : ''}${m.book ? `<b class="mail-title">${esc(m.book)}</b>` : ''}${m.body ? `<p>${esc(m.body)}</p>` : ''}
     ${m.reply ? `<p class="mail-reply"><b>강사 답변</b> ${esc(m.reply)}</p>` : ''}
     <div class="mail-actions">${link}${fresh ? button('읽음', 'read', attrs, 'ghost') : ''}${action}</div></article>`;
@@ -248,7 +258,8 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       submit.disabled = true;
       f.dataset.busy = '1';
       try {
-        const result = await action(Object.fromEntries(new FormData(f)));
+        const params = new FormData(f);
+        const result = await action({ ...Object.fromEntries(params), fileIds: params.getAll('fileIds') });
         if (token !== accountSeq) return;
         details.close();
         refresh();
@@ -285,6 +296,11 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     }
   }
   async function send(input) {
+    if (input.studentId === 'sample-student' && starter()) {
+      const sample = buildMessage(input, {id:crypto.randomUUID(), studentId:input.studentId, ownerId:'demo'});
+      examples = [{...sample,example:true}, ...examples];
+      return '연습을 마쳤습니다. 실제 알림은 보내지 않았습니다.';
+    }
     const ctx = store.notificationContext();
     if (input.kind === 'borrow' || input.kind === 'return') {
       const same = messages.some(
@@ -322,7 +338,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       s = student(el.dataset.sid);
     if (alert) {
       if (!s) return;
-      if (!s.parentKey && !demo()) {
+      if (!s.parentKey && !demo() && !(starter() && s.id === 'sample-student')) {
         dialog.close();
         openStudent(s.id);
         toast('학부모 연결 코드를 먼저 발급해 주세요.');
@@ -335,8 +351,13 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       toast('반납할 도서가 없습니다.');
       return;
     }
+    const course = get().data.courses.find((c) => c.id === el.dataset.cid);
+    const sampleAlert = alert && starter() && s.id === 'sample-student';
+    const files = alert && !sampleAlert ? get().data.attachments.filter((a) => a.studentId === s.id) : [];
+    const fileChoices = (day) => files.length ? `<fieldset class="alert-files"><legend>실무자와 공유할 첨삭 · 최대 4개</legend>
+        ${files.map((a) => `<label><input type="checkbox" name="fileIds" value="${esc(a.id)}" ${forLesson(a, day) ? 'checked' : ''}>${esc(a.name)}</label>`).join('')}</fieldset>` : '';
     const who = alert
-      ? `<p class="mail-context">${esc(s.name)} · ${s.parentName ? esc(s.parentName) + ' 보호자님' : '학부모님'}</p><div class="mail-pair"><label>수업 주차<input type="number" name="week" min="1" max="999" value="${Number(el.dataset.week)}" required></label><label>수업일<input name="lessonDate" type="date" value="${esc(el.dataset.date)}" required></label></div>`
+      ? `<p class="mail-context">${esc(s.name)} · ${esc(course?.title)} · ${s.parentName ? esc(s.parentName) + ' 보호자님' : '학부모님'}</p><div class="mail-pair"><label>수업 주차<input type="number" name="week" min="1" max="999" value="${Number(el.dataset.week)}" required></label><label>수업일<input name="lessonDate" type="date" value="${esc(el.dataset.date)}" required></label></div>`
       : '';
     const book =
       kind === 'borrow'
@@ -349,26 +370,42 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     form(
       title,
       who +
+        (sampleAlert ? '<p class="alert-hint">예시 학생입니다. 학부모와 실무자에게 실제로 전달되지 않습니다.</p>' : alert ? `<p class="alert-hint">알림 전송 시 이 수업의 출결·과제·시험과 전달 완료한 피드백이 실무자에게 공유됩니다.</p><div data-alert-files>${fileChoices(el.dataset.date)}</div>` : '') +
         book +
         `<label>${alert ? '알림 내용' : book ? '덧붙일 말 · 선택' : '요청 내용'}<textarea name="body" rows="4" maxlength="1200" ${book ? '' : 'required'} placeholder="${alert ? '학부모에게 전할 내용' : '강사에게 남길 내용을 입력하세요.'}">${text}</textarea></label>`,
-      demo() ? '연습 전송' : alert ? '알림 보내기' : book ? '신청하기' : '요청 보내기',
+      demo() || sampleAlert ? '연습 전송' : alert ? '알림 보내기' : book ? '신청하기' : '요청 보내기',
       async (f) => {
         if (kind === 'return') f.book = openLoans.find((l) => l.id === f.loanId)?.title;
         if (alert) {
           f.week = Number(f.week);
           f.studentId = s.id;
+          f.courseId = el.dataset.cid;
         }
         return send({ ...f, kind });
       },
     );
+    if (alert) {
+      const day = details.querySelector('[name="lessonDate"]');
+      day.addEventListener('change', () => {
+        details.querySelector('[name="week"]').value = classWeek(get().data, el.dataset.cid, day.value, s.id);
+        details.querySelector('[data-alert-files]').innerHTML = fileChoices(day.value);
+      });
+    }
   }
   function resolve(m) {
     const label = m.kind === 'request' ? '답변 및 처리' : m.kind === 'borrow' ? '대출 처리' : '반납 처리';
     form(
       label,
       `<div class="mail-context">${esc(student(m.studentId)?.name || '학생')} · ${typeNames[m.kind]}<p>${esc([m.book, m.body].filter(Boolean).join('\n'))}</p></div><label>처리 결과<select name="status"><option value="done">${m.kind === 'request' ? '처리 완료' : m.kind === 'borrow' ? '대출 승인 · 대출 기록 추가' : '반납 확인 · 반납 기록 저장'}</option><option value="declined">보류</option></select></label><label>학부모에게 남길 답변<textarea rows="3" name="reply" maxlength="600" ${m.kind === 'request' ? 'required' : ''}></textarea></label>`,
-      demo() ? '연습 처리' : '처리 결과 보내기',
+      demo() || m.example ? '연습 처리' : '처리 결과 보내기',
       async (f) => {
+        if (m.example) {
+          const result = resolveInbox(practice, m, f);
+          practice = result.data;
+          examples = examples.map(row=>row.id === m.id ? {...result.message,example:true} : row);
+          mark([m]);
+          return '연습을 마쳤습니다. 실제 도서 현황과 학부모 알림에는 반영되지 않습니다.';
+        }
         const ctx = store.notificationContext();
         if (demo()) {
           const result = resolveInbox(get().data, m, f);
