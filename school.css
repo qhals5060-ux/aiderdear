@@ -104,3 +104,179 @@ nav a[hidden] {display:none!important}
 .widget-help a:not(.btn){color:#28558e;text-decoration:underline;text-underline-offset:3px}
 .widget-help button{margin-right:8px}
 #installer .install-content{max-height:calc(90dvh - 64px);overflow:auto}
+
+/* Shared alignment across the calendar, registers and boards. */
+html {scrollbar-gutter:stable; --blue:#27588f; --border:#dae3ee; --rule:#e5ecf4; --sky:#edf4ff}
+@supports not (scrollbar-gutter:stable) {html {overflow-y:scroll}}
+#main {overflow-anchor:none}
+:where(.panel,.course,.post-item,.mail-card) {word-break:keep-all;overflow-wrap:anywhere}
+:where(h1,h2,h3,.title-group,.header-actions,.record-controls) {min-width:0}
+.page-header .title-group>h1 {word-break:keep-all}
+.title-group>.count,.panel-header h2 .count {display:inline-block;vertical-align:middle;font-size:12px;letter-spacing:-.02em;color:#506b90;font-weight:600}
+.title-group>.count {border-radius:6px;background:#e8eff9;line-height:22px;padding-inline:7px}
+.planner-head h1 {min-width:5.7em;white-space:nowrap}
+#main>.page-header >.header-actions>.btn.primary {min-width:106px}
+.topbar .account {gap:10px}
+.topbar nav a {font-weight:650}
+.topbar nav a.active {color:#204d83}
+nav a.active:after {background:#295a95}
+.panel,.course {box-shadow:0 1px 2px rgb(26 55 94 / 2%)}
+.planner .month-list {align-self:start}
+.planner .agenda {align-self:start}
+.panel-header h2 {color:var(--navy)}
+.panel-header .header-actions {justify-content:flex-end}
+.panel-header .item-meta {font-size:12px}
+.course .course-time {font-variant-numeric:tabular-nums}
+.course .enrolled {text-align:center;font-weight:600;font-size:11px;background:#eff4fa;color:#4e6584;border-radius:6px;padding:2px 6px;justify-self:end}
+.course[aria-current] .enrolled {background:#ffffff1f;color:#f4f8ff}
+.course[aria-current] .subject {color:#a9d5ff}
+.course[aria-current] {background:#223d65;border-color:#223d65}
+.roster .record-filters .btn:disabled {cursor:default;opacity:.58}
+#student-pane .student-link summary,#student-pane .student-notes summary {color:#496386}
+#student-pane .student-subline {align-items:center;gap:8px 12px}
+#student-pane .student-subline .item-meta {font-size:13px}
+#student-pane .detail-tabs,.post-toolbar .tabs {
+  display:grid;align-items:stretch;gap:0;
+  border-bottom:1px solid var(--border);grid-template-columns:repeat(4,minmax(0,1fr))
+}
+#student-pane .detail-tabs {width:min(100%,352px);margin:6px 0 12px}
+.post-toolbar .tabs {grid-template-columns:repeat(5,minmax(0,1fr));width:min(63%,450px)}
+#student-pane .detail-tabs .btn,.post-toolbar .tabs .btn {padding:8px 2px 10px;font-weight:600;border-radius:0}
+#student-pane .detail-tabs .btn.active,.post-toolbar .tabs .btn.active {color:#204f86;font-weight:700}
+:is(#student-pane .detail-tabs,.post-toolbar .tabs) .btn.active:after {background:#28558e;border-radius:2px;bottom:-1px}
+#student-tab-panel .panel-header {min-height:61px}
+#student-tab-panel .panel-header .record-controls {justify-content:flex-end}
+#student-tab-panel .panel-header .record-filters {display:grid;grid-template-columns:minmax(0,1fr) auto}
+#student-tab-panel .panel-header .record-filters :is(input,select) {min-width:0;max-width:100%}
+@media(min-width:881px){
+  .topbar nav {display:grid;gap:0;flex:0 1 486px;min-width:360px}
+  .topbar nav a:after {width:70%;margin:auto}
+  .topbar {gap:clamp(20px,3.25vw,60px)}
+  .topbar .account {flex:none}
+  .topbar #storage-status {min-width:92px;justify-content:flex-end}
+}
+@media(min-width:671px){
+  .courses {gap:10px}
+  .courses:has(> :nth-child(6):last-child) {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .courses:has(> :nth-child(4):last-child),.courses:has(> :nth-child(7)):not(:has(> :nth-child(9))) {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .courses .course:not(:only-child) {grid-template-rows:auto 1fr auto;min-width:0;padding:14px;row-gap:5px}
+  .courses .course:not(:only-child) strong {margin-top:6px;font-size:16px;align-self:start}
+  .courses .course:not(:only-child) .course-time {font-size:12px}
+  .courses .course:not(:only-child) .subject svg {width:21px;height:21px}
+  .roster .record-filters {gap:8px;align-items:center}
+  .roster .record-filters .btn {min-height:36px}
+  .roster .record-filters .inline-field {white-space:nowrap}
+  .student-roster .table-scroll {scrollbar-gutter:stable}
+  .student-roster .student-table {table-layout:fixed;width:100%}
+  .student-roster .student-table :is(td,th) {white-space:normal;overflow-wrap:anywhere;padding-inline:clamp(10px,1.24vw,18px)}
+  .student-table th:nth-child(1){width:17%}
+  .student-table th:nth-child(2){width:21%}
+  .student-table th:nth-child(3){width:14%}
+  .student-table th:nth-child(4){width:12%}
+  .student-table th:nth-child(5){width:10%}
+  .student-table th:nth-child(6){width:26%}
+  .student-table .student-cell .avatar {flex:none}
+  .student-table .course-links .badge {white-space:normal}
+  .student-table .record-fact {white-space:nowrap}
+  .student-table .recent-lesson {display:grid;grid-template-columns:88px auto;gap:4px}
+  .student-table .mail-week {display:grid;grid-template-columns:42px auto;justify-content:start}
+  .student-table .mail-week>span {text-align:right}
+  .student-table .mail-send {justify-self:end}
+}
+@media(min-width:671px) and (max-width:1050px) {
+  .courses:has(> :nth-child(6):last-child) {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .courses .course:not(:only-child) {padding:11px}
+  .courses .course:not(:only-child) strong {font-size:14px}
+  .courses .course:not(:only-child) .course-time {font-size:11px}
+  .student-table .recent-lesson {grid-template-columns:auto;justify-items:start}
+  .student-table .mail-week>span {text-align:left}
+  .student-table .mail-week {margin:0}
+  .student-table .student-cell .avatar {display:none}
+  .roster .panel-header {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  .roster .record-filters {display:grid;grid-template-columns:minmax(100px,1fr) auto auto auto}
+  .roster .record-filters .search {width:100%}
+}
+@media(min-width:671px) and (max-width:880px) and (display-mode:browser){
+  .topbar nav {display:grid;width:100%;max-width:560px;gap:0}
+}
+@media(max-width:670px) {
+  #main>.page-header >.header-actions>.btn.primary {min-width:90px}
+  .topbar .account {gap:5px}
+  .planner-head h1 {min-width:5.45em}
+  .planner-head .title-group {gap:6px}
+  .page-header:has(+.courses) {display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+  .page-header:has(+.courses) .header-actions {display:flex;width:auto;justify-content:flex-end}
+  .page-header:has(+.courses) .header-actions .btn {min-width:0;width:auto;padding-inline:9px;gap:4px}
+  .courses {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .courses .course {padding:10px 11px;grid-template-columns:minmax(0,1fr) auto;gap:3px 5px;min-width:0}
+  .courses .course .subject {display:none}
+  .courses .course strong {grid-area:1/1;font-size:13.5px}
+  .courses .course .enrolled {grid-area:1/2;align-self:start;font-size:10px;padding:2px 5px}
+  .courses .course .course-time {grid-area:2/1/3/3;font-size:11.5px}
+  .courses .course:only-child {grid-column:1/-1}
+  .roster .panel-header {gap:10px}
+  .roster .record-filters:has(input.search) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}
+  .roster .record-filters:has(input.search)>:is(.btn,label,.search) {grid-area:auto;width:100%;min-width:0;min-height:36px}
+  .roster .record-filters:has(input.search) .inline-field {font-size:0;gap:0}
+  .roster .record-filters:has(input.search) input[type=date] {font-size:13px;width:100%;min-width:0}
+  .roster .record-filters:has(input.search)>.btn {white-space:normal;line-height:1.35;padding:5px;word-break:keep-all}
+  #student-pane .student-subline .item-meta {font-size:12px}
+  #student-pane .detail-tabs,.post-toolbar .tabs {width:100%;gap:0}
+  #student-pane .detail-tabs .btn {font-size:13px}
+  #student-tab-panel .panel-header {column-gap:8px;row-gap:9px}
+  #student-tab-panel .panel-header .record-filters {width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #student-tab-panel .panel-header .record-filters :is(input,label,select){width:100%;min-width:0}
+  #student-tab-panel .panel-header .btn {padding-inline:9px}
+  .catalog .catalog-line {grid-template-columns:minmax(0,1fr) 44px 64px 46px;gap:6px}
+  .catalog .catalog-line .catalog-title {text-align:left}
+  .student-roster .student-table .record-fact {font-variant-numeric:tabular-nums}
+}
+@media(max-width:380px){
+  .page-header:has(+.courses) .header-actions .btn svg {display:none}
+  .page-header:has(+.courses) .header-actions .btn {padding-inline:7px;min-width:0}
+  .courses .course {padding:9px}
+  .courses .course strong {font-size:13px}
+  .courses .course .enrolled {padding-inline:4px}
+  .planner-head .title-group {gap:3px}
+  .planner-head .month-controls {gap:0}
+  .planner-head .month-controls .ghost {width:23px}
+  .planner-head .month-controls .small {padding-inline:5px}
+  .post-toolbar .tabs .btn {font-size:11px;letter-spacing:-.06em}
+  #student-tab-panel .panel-header .header-actions,#student-tab-panel .panel-header .record-controls {width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #student-tab-panel .panel-header .record-controls {grid-template-columns:minmax(0,1fr) auto}
+}
+
+@media(min-width:671px) and (max-width:1030px){
+  .calendar-panel .day {padding-inline:3px}
+  .calendar-panel .chip {font-size:10.5px;letter-spacing:-.04em;padding-inline:2px}
+}
+@media(min-width:881px) and (max-width:990px){
+  .planner {grid-template-columns:minmax(0,1fr) 247px}
+  .timetable a {padding-inline:10px}
+}
+@media(max-width:670px){
+  .record-history .data-table,.record-history tbody {display:block;width:100%;min-width:0}
+  .record-history thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .record-history tbody tr {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 14px;border-bottom:1px solid var(--rule);gap:10px 4px}
+  .record-history tbody tr:last-child {border:0}
+  .record-history .data-table td {font-size:12px;min-width:0;text-align:left;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+  .record-history .data-table td:first-child {grid-column:span 2;color:var(--navy);font-weight:650}
+  .record-history .data-table td:nth-child(2) {grid-column:span 2;text-align:right;color:var(--muted)}
+  .record-history .data-table td::before {display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+  .record-history .data-table td:nth-child(3)::before {content:'출석'}
+  .record-history .data-table td:nth-child(4)::before {content:'과제'}
+  .record-history .data-table td:nth-child(5)::before {content:'시험'}
+  .record-history .data-table td:nth-child(6)::before {content:'점수'}
+  .student-roster .student-table .recent-lesson .mail-week {margin-left:auto}
+  .family-invite-copy {min-width:0}
+}
+@media(max-width:380px){
+  .page-header .title-group {min-height:36px}
+  .planner-head h1 {font-size:19px}
+}
+@media(max-width:354px){
+  .planner-head .title-group h1 {min-width:0;font-size:17px}
+  .planner-head .month-controls .ghost {width:22px}
+  .planner-head .month-controls .small {margin-left:0}
+  .planner-head .header-actions>.btn.primary {padding-inline:8px}
+}

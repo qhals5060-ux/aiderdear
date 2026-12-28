@@ -427,6 +427,24 @@ dialog.mail-edit::backdrop {
 .mail-form textarea {
   min-height: 108px;
 }
+.mail-form .mail-borrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.mail-borrow:has([data-borrow-status]:empty) {
+  display: none;
+}
+.mail-borrow .btn {
+  flex: none;
+}
+.mail-form select[name='book'] {
+  text-overflow: ellipsis;
+}
 .mail-form .mail-actions {
   border-top: 1px solid var(--rule);
   margin-inline: calc(-1 * var(--mail-pad));

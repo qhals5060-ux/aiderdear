@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMessage, resolveInbox, checkBookRequest } from '../communication.js';
+import { borrowChoices, buildMessage, resolveInbox, checkBookRequest, koreaDate } from '../communication.js';
+import { entries, messageText, sampleInbox } from '../inbox-data.js';
 import { createInitialData } from '../academy-domain.js';
 import { familyChanges } from '../family-data.js';
 
@@ -14,7 +15,8 @@ function fixture() {
   );
   return data;
 }
-const borrow = () => buildMessage({ kind: 'borrow', book: '예시 도서' }, identity, now);
+const visit = '2027-01-03';
+const borrow = () => buildMessage({ kind: 'borrow', book: '예시 도서', body: visit }, identity, now);
 const approve = { status: 'done', reply: '확인했습니다.' };
 
 test('messages use trusted identity, strict fields, and validated alert context', () => {
@@ -28,11 +30,12 @@ test('messages use trusted identity, strict fields, and validated alert context'
   });
   for (const input of [
     { kind: 'unknown' }, { kind: 'request', body: '  ' }, { kind: 'request', body: 'a'.repeat(1201) },
-    { kind: 'borrow', book: 'x'.repeat(301) }, { kind: 'borrow' }, { kind: 'return', book: '예시' },
-    { kind: 'return', book: '예시', loanId: 'a/b' }, { kind: 'alert', body: '알림', week: -1 },
+    { kind: 'borrow', book: 'x'.repeat(301), body: visit }, { kind: 'borrow', body: visit },
+    { kind: 'return', book: '예시', body: visit }, { kind: 'return', book: '예시', loanId: 'a/b', body: visit },
+    { kind: 'alert', body: '알림', week: -1 },
     { kind: 'alert', body: '알림', week: 1.5 }, { kind: 'alert', body: '알림', week: 1000 },
     { kind: 'alert', body: '알림', lessonDate: '2026-02-29' },
-  ]) assert.throws(() => buildMessage(input, identity));
+  ]) assert.throws(() => buildMessage(input, identity, now));
   const alert = buildMessage({ kind: 'alert', week: 3, lessonDate: '2028-02-29', body: '안내' }, identity);
   assert.equal(alert.week, 3);
   assert.equal(alert.lessonDate, '2028-02-29');
@@ -74,8 +77,8 @@ test('loan approval in Korea creates exactly one loan and updates only its linke
 test('return must match student, title and active loan ID, and cannot predate borrowing', () => {
   const { data } = resolveInbox(fixture(), borrow(), approve, now);
   const request = buildMessage({
-    kind: 'return', loanId: data.loans[0].id, book: '예시 도서',
-  }, { ...identity, id: 'm2' });
+    kind: 'return', loanId: data.loans[0].id, book: '예시 도서', body: visit,
+  }, { ...identity, id: 'm2' }, now);
   for (const wrong of [{ studentId: 's2' }, { book: '다른 책' }, { loanId: 'other' }])
     assert.throws(() => resolveInbox(data, { ...request, ...wrong }, approve, now));
   assert.throws(() => resolveInbox(data, request, approve, '2026-12-31T14:59:59Z'));
@@ -84,6 +87,43 @@ test('return must match student, title and active loan ID, and cannot predate bo
   assert.equal(data.loans[0].returnedAt, '');
   assert.throws(() => resolveInbox(result.data, request, approve, now));
   assert.throws(() => resolveInbox(result.data, borrow(), approve, now));
+});
+
+test('borrow choices contain only catalog titles, excluding open loans and pending applications', () => {
+  const loans = [{ title: '책 A' }, { title: '책 B', returnedAt: '2026-12-01' }];
+  const pending = borrow();
+  const declined = { ...pending, status: 'declined', book: '책 C' };
+  const titles = ['책 Ａ', '책 B', '책b', '예시도서', '책 C', '', null, 'z'.repeat(301)];
+  assert.deepEqual(borrowChoices(titles, loans, [pending, declined]), ['책 B', '책 C']);
+  assert.deepEqual(borrowChoices([], loans, [pending]), []);
+});
+
+test('new book visits require a real date on or after Korea today, without free text', () => {
+  assert.equal(koreaDate('2026-12-31T14:59:59Z'), '2026-12-31');
+  assert.equal(koreaDate(now), '2027-01-01');
+  for (const kind of ['borrow', 'return']) {
+    const input = { kind, book: '도서', loanId: 'l' };
+    for (const body of [undefined, '', '방문', '2026-12-31', '2027-02-29', visit + ' 메모', visit + ' ']) {
+      assert.throws(() => buildMessage({ ...input, body }, identity, now), /방문 예정일/);
+    }
+    for (const body of ['2027-01-01', '2028-02-29']) {
+      const row = buildMessage({ ...input, body }, identity, now);
+      assert.equal(row.body, body);
+      for (const parent of [true, false])
+        assert.equal(messageText(entries([row], [], [], parent)[0]), '방문 예정일 · ' + body);
+    }
+  }
+  assert.equal(messageText({ kind: 'request', body: visit }), visit);
+  const sample = sampleInbox(Date.parse(now));
+  assert.deepEqual(sample.slice(1).map((m) => m.body), ['2027-01-02', '2027-01-02']);
+});
+
+test('previous free-text loan requests remain readable and actionable', () => {
+  const old = { ...borrow(), body: '수업 후 방문하겠습니다.' };
+  assert.equal(messageText(old), old.body);
+  const { data } = resolveInbox(fixture(), old, approve, now);
+  const back = { ...old, kind: 'return', loanId: old.id, id: 'm2', body: '' };
+  assert.equal(resolveInbox(data, back, approve, now).data.loans[0].returnedAt, koreaDate(now));
 });
 
 test('guest and signed-out modes cannot subscribe to or mutate the cloud inbox', async () => {

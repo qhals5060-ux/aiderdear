@@ -276,7 +276,7 @@ const isStaff = () => snapshot.mode === 'staff';
 let shelf = null, stopShelf, shelfKey = '', shelfError = '';
 const schoolUI = { get:data, mode:()=>snapshot.mode, esc, icon, header, empty, openDialog,
   confirmDelete, toast, dateKey, prettyDate, render };
-const office = makeStaff({ ...schoolUI, save:persist });
+const office = makeStaff({ ...schoolUI, save:persist, sendTeacherContact:store.sendTeacherContact });
 const lessonView = makeLessonView({ ...schoolUI, watch:store.watchLessons, download:store.downloadLessonFile });
 const catalog = makeCatalog({
   ...schoolUI, books:()=>shelf?.books || [],
@@ -327,33 +327,22 @@ const family = familyViews({ esc, icon, btn, empty, prettyDate });
 let loginRole = location.hash === '#staff' ? 'staff' : location.hash === '#parent' ? 'parent' : location.hash === '#teacher' ? 'teacher' : '';
 let familyTab = 'records',
   loginError = '';
-async function selectFamilyTab(id) {
-  if (!mail.isParent()) return;
+let useParentCode = false;
+function selectFamilyTab(id) {
+  if (!mail.isParent() || !['records','loans','feedback','attachments'].includes(id)) return;
+  steadyPanel();
   familyTab = id;
-  if (snapshot.mode === 'demo') {
-    render();
-    return;
-  }
-  const token = ++boardToken;
-  boardStatus = '';
-  boardError = '';
-  if (id !== 'library') {
-    render();
-    return;
-  }
-  boardStatus = 'loading';
   render();
-  try {
-    const list = await store.getBoard('academyLibrary');
-    if (token === boardToken) books = list;
-  } catch (e) {
-    if (token === boardToken) boardError = e.message;
-  } finally {
-    if (token === boardToken) {
-      boardStatus = '';
-      render();
-    }
-  }
+}
+function showParentFields(phone, useCode, error = '') {
+  useParentCode = useCode;
+  snapshot.error = '';
+  loginError = error;
+  render();
+  const form = $('#parent-login');
+  if (!form) return;
+  form.elements.phone.value = phone || '';
+  (form.elements.code || form.elements.phone).focus();
 }
 function startIssue(id) {
   const s = student(id);
@@ -369,7 +358,7 @@ function startIssue(id) {
       if (student(id)?.parentPhone !== s.parentPhone) throw Error('연락처가 바뀌었습니다. 다시 확인해 주세요.');
       await change('students', { ...s, parentKey });
       if (snapshot.mode !== 'cloud' || !$('#editor').open || student(id)?.parentKey !== parentKey) return;
-      const message = `[문해와 사유] 학부모 로그인\n${location.origin}/#parent\n등록된 휴대폰 번호와 아래 연결 코드를 입력해 주세요.\n${code}`;
+      const message = `[문해와 사유] 학부모 로그인\n${location.origin}/#parent\n처음에는 등록된 휴대폰 번호와 아래 연결 코드를 입력해 주세요. 기기를 등록하면 다음부터는 번호만 입력하시면 됩니다.\n${code}`;
       $('#dialog-title').textContent = '연결 코드 발급 완료';
       $('#dialog-body').innerHTML =
         `<div class="form-grid"><label class="field span-2">학부모 전달용 안내문<textarea id="parent-invite-message" readonly rows="5">${esc(message)}</textarea></label><p class="span-2 muted-text">코드는 이 창에서만 확인할 수 있습니다. 해당 학부모에게만 전달해 주세요.</p><button type="button" class="btn secondary span-2" data-action="copy-invite">안내문 복사</button></div>`;
@@ -404,10 +393,14 @@ document.addEventListener(
     loginError = '';
     try {
       if (e.target.id === 'staff-login') await store.loginStaff(f.get('entry'));
-      else await store.loginParent(f.get('phone'), f.get('code'));
+      else await store.loginParent(f.get('phone'), f.get('code'), f.has('remember'));
     } catch (err) {
-      loginError = err.message;
-      render();
+      if (f.has('phone') && snapshot.mode === 'none') {
+        showParentFields(f.get('phone'), err.needsCode || useParentCode, err.message);
+      } else {
+        loginError = err.message;
+        render();
+      }
     }
   }),
 );
@@ -421,6 +414,29 @@ document.addEventListener('focusin', event => {
     field.spellcheck = false;
   }
 });
+// Keep the selected tab under the pointer if its next panel is shorter.
+// The extra room disappears as the reader scrolls back up.
+let panelFloor = 0;
+function steadyPanel() {
+  if (!window.scrollY || !$('#main')) return;
+  const main = $('#main');
+  panelFloor = Math.ceil(innerHeight - main.getBoundingClientRect().top);
+  main.style.minHeight = panelFloor + 'px';
+}
+function resetFloor() {
+  if (panelFloor) $('#main').style.removeProperty('min-height');
+  panelFloor = 0;
+}
+window.addEventListener('scroll', () => {
+  if (!panelFloor) return;
+  const floor = Math.ceil(innerHeight - $('#main').getBoundingClientRect().top);
+  if (!window.scrollY) resetFloor();
+  else if (floor < panelFloor) {
+    panelFloor = floor;
+    $('#main').style.minHeight = panelFloor + 'px';
+  }
+}, {passive:true});
+window.addEventListener('resize', resetFloor);
 function routeFromHash() {
   const [page, id, tab, cid] = location.hash.slice(1).split('/');
   if (snapshot.mode === 'none' && ['parent', 'teacher', 'staff'].includes(page)) loginRole = page;
@@ -432,12 +448,14 @@ function routeFromHash() {
   chosenCourse = route === 'courses' ? id || '' : route === 'students' ? cid || '' : '';
   chosenStudent = route === 'students' ? id || '' : '';
   studentTab = ['feedback', 'loans', 'attachments'].includes(tab) ? tab : 'learning';
+  if (previous !== route) resetFloor();
+  else if (['courses','notices'].includes(route)) steadyPanel();
   if (previous !== 'students' || route !== 'students') search = '';
   postKind = route === 'notices' && ['library', 'payment', 'notice', 'question'].includes(id) ? id : 'all';
   render();
   if (route === 'notices' && (previous !== route || (previousKind === 'library') !== (postKind === 'library')))
     refreshBoard();
-  if (previous !== route || !['courses','students'].includes(route)) window.scrollTo(0, 0);
+  if (previous !== route) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', routeFromHash);
 function render() {
@@ -468,6 +486,8 @@ function render() {
     document.title = '로그인 · 문해와 사유';
     $('#main').innerHTML = family.login({
       role: loginRole,
+      parentSaved: snapshot.parentSaved,
+      useCode: useParentCode,
       loading: snapshot.status === 'loading',
       error: loginError || snapshot.error,
       previewOnly,
@@ -481,9 +501,7 @@ function render() {
       profile: mail.profile(),
       ...mail.familyProps(),
       tab: familyTab,
-      books,
-      loading: boardStatus === 'loading',
-      error: boardError,
+      error: snapshot.error || boardError,
       installAction: installLink(),
     });
     return;
@@ -508,7 +526,7 @@ function render() {
     notices: () =>
       demo && postKind === 'library'
         ? header('학원 교재', '<a class="btn secondary" href="#notices">공지사항</a>') +
-          '<section class="panel empty-state">교재는 로그인 후 내려받을 수 있습니다.</section>'
+          '<section class="panel empty-state">교재는 강사 또는 실무자로 로그인하면 내려받을 수 있습니다.</section>'
         : records.posts({
             postKind,
             search,
@@ -671,9 +689,11 @@ function renderCourses() {
      .join('')}</div>
    <section class="panel roster">
      <div class="panel-header"><h2>${esc(current.title)} <span class="count">${classList.length}명</span></h2>
-       <div class="record-filters">${classList.length ? btn('피드백 자동 완성', 'compose-class', 'primary small', `data-id="${current.id}"`) : ''}${classList.length > 1 ? `<input type="search" id="search" class="search" value="${esc(search)}" placeholder="학생 검색" aria-label="학생 이름 검색">` : ''}
+       <div class="record-filters">
+       <input type="search" id="search" class="search" value="${esc(search)}" placeholder="학생 검색" aria-label="학생 이름 검색"${classList.length ? '' : ' disabled'}>
        <label class="inline-field">수업일 <input id="record-date" type="date" aria-label="수업일" value="${recordDate}"></label>
-       ${remaining ? btn('미확인 학생 출석 처리', 'attendance-all', 'secondary small', `data-id="${current.id}"`) : ''}</div>
+       ${btn('미확인 학생 출석 처리', 'attendance-all', 'secondary small', `data-id="${current.id}"${remaining ? '' : ' disabled'}`)}
+       ${btn('피드백 자동 완성', 'compose-class', 'primary small', `data-id="${current.id}"${classList.length ? '' : ' disabled'}`)}</div>
      </div>
      ${current.description ? `<p class="course-description">${esc(current.description)}</p>` : ''}
      ${
@@ -753,6 +773,7 @@ function revealStudent(link=false) {
 function changeStudentTab(tab) {
   const s = student(chosenStudent), panel = $('#student-tab-panel');
   if (!s || !panel) return;
+  steadyPanel();
   studentTab = tab;
   history.replaceState(null,'',`#students/${encodeURIComponent(s.id)}/${tab}/${encodeURIComponent(chosenCourse)}`);
   document.querySelectorAll('#student-pane [data-action="student-tab"]').forEach((b) => {
@@ -1144,7 +1165,16 @@ document.addEventListener(
     const post = () => (shared ? sharedPosts : data().posts).find((p) => p.id === id);
     const book = () => books.find((row) => row.id === id);
     const actions = {
+      'parent-switch': () => showParentFields($('#parent-login').elements.phone.value, !useParentCode),
+      'parent-clear': async () => {
+        if (!confirm('이 기기에 등록한 학부모 연결을 모두 지울까요? 다음 로그인에는 연결 코드가 필요합니다.')) return;
+        useParentCode = false;
+        await store.clearParentDevices();
+        showParentFields('', false);
+        toast('기기 등록을 해제했습니다.');
+      },
       'role-parent': () => {
+        useParentCode = false;
         loginRole = 'parent';
         loginError = '';
         snapshot.error = '';
@@ -1456,9 +1486,11 @@ store.subscribe((s) => {
   const switched = accountKey(s) !== accountKey(snapshot);
   const enter = s.status === 'ready' && snapshot.status === 'loading';
   if (switched) {
+    resetFloor();
     boardToken++;
     loginError = '';
     familyTab = 'records';
+    useParentCode = false;
     books = [];
     sharedPosts = [];
     boardLive = false;

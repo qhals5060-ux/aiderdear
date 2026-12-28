@@ -14,6 +14,12 @@ dialog.lesson-view[open] {
   display: flex;
   flex-direction: column;
 }
+@media (min-height: 491px) {
+  /* Keep both selectors in place as the selected lesson's feedback changes length. */
+  dialog.lesson-view[open]:has(.lv-filters) {
+    height: min(690px, 88dvh);
+  }
+}
 .lesson-view .dialog-header {
   padding: 13px var(--lv-pad);
   border: 0;
@@ -23,6 +29,7 @@ dialog.lesson-view[open] {
   padding: 5px;
   min-width: 34px;
   min-height: 34px;
+  flex-shrink: 0;
 }
 .lesson-view .dialog-header p {
   margin: 3px 0 0;
@@ -40,7 +47,8 @@ dialog.lesson-view[open] {
 }
 .lv-filters {
   display: grid;
-  grid-template-columns: minmax(165px, 31%) minmax(0, 1fr);
+  flex-shrink: 0;
+  grid-template-columns: minmax(194px, 34%) minmax(0, 1fr);
   gap: 12px;
   padding: 0 var(--lv-pad) 15px;
   border-bottom: 1px solid var(--rule);
@@ -56,7 +64,7 @@ dialog.lesson-view[open] {
 .lv-filters select {
   width: 100%;
   min-width: 0;
-  font-weight: 450;
+  font-weight: 500;
   text-overflow: ellipsis;
   color: var(--ink);
 }
@@ -68,11 +76,13 @@ dialog.lesson-view[open] {
   color: #815224;
 }
 .lv-scroll {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  background: #f5f8fd;
+  background: var(--soft);
   padding: 14px var(--lv-pad) 18px;
 }
 .lv-person,
@@ -85,6 +95,7 @@ dialog.lesson-view[open] {
 .lv-person {
   font-size: 12px;
   color: #516887;
+  align-items: baseline;
   margin-bottom: 10px;
   flex-wrap: wrap;
 }
@@ -99,7 +110,7 @@ dialog.lesson-view[open] {
 .lv-card {
   padding: 16px;
   background: #fff;
-  border: 1px solid #dce5f2;
+  border: 1px solid var(--border);
   border-radius: 11px;
 }
 .lv-card + .lv-card {
@@ -143,8 +154,8 @@ dialog.lesson-view[open] {
   border-left: 1px solid var(--border);
 }
 .lv-checks dt {
-  font-size: 11px;
-  color: #607794;
+  font-size: 12px;
+  color: #526985;
 }
 .lv-checks dd {
   font-weight: 650;
@@ -155,7 +166,7 @@ dialog.lesson-view[open] {
 .lv-feedback {
   font-size: 14px;
   color: #344966;
-  line-height: 1.8;
+  line-height: 1.72;
   white-space: pre-wrap;
 }
 .lv-file {

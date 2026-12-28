@@ -1,10 +1,47 @@
 import { validDate, validateData } from './academy-domain.js';
+import { normalizeTitle } from './catalog.js';
 
 export const validInboxId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+export const koreaDate = (now = Date.now()) =>
+  new Date(new Date(now).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+
+// The family session supplies titles only. Never accept an arbitrary title from a text field.
+export function borrowChoices(titles, loans, messages) {
+  const taken = new Set(loans.filter((loan) => !loan.returnedAt).map((loan) => normalizeTitle(loan.title)));
+  for (const m of messages) {
+    if (m.kind === 'borrow' && m.status === 'pending') taken.add(normalizeTitle(m.book));
+  }
+  const choices = [];
+  for (const title of titles) {
+    if (typeof title !== 'string' || title.length > 300) continue;
+    const key = normalizeTitle(title);
+    if (!key || taken.has(key)) continue;
+    taken.add(key);
+    choices.push(title.trim());
+  }
+  return choices.sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+}
+
 function field(value = '', max, label, required = false) {
   if (typeof value !== 'string' || (required && !value.trim()) || value.trim().length > max)
     throw Error(`${label}을(를) 확인해 주세요. 최대 ${max}자까지 입력할 수 있습니다.`);
   return value.trim();
+}
+
+// The directory is read again inside the transaction. A change since the
+// compose dialog opened must never redirect a private message.
+export function teacherContact(teachers, teacherId, body, expectedEmail, id, createdAt) {
+  const target = teachers.find((t) => t.id === teacherId);
+  if (!target || target.status === '퇴직') throw Error('재직 중인 강사를 선택해 주세요.');
+  const teacherEmail = String(target.email || '').trim().toLowerCase();
+  if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(teacherEmail) || teacherEmail.length > 200)
+    throw Error('강사의 로그인 이메일을 확인해 주세요.');
+  if (teacherEmail !== String(expectedEmail || '').trim().toLowerCase())
+    throw Error('강사 이메일이 변경되었습니다. 받는 사람을 다시 확인해 주세요.');
+  const contact = { id, teacherEmail, body: field(body, 1200, '내용', true), createdAt };
+  const job = { kind: 'contact', refId: id, ownerId: 'staff-shared', familyKey: '',
+    teacherEmail, createdAt, status: 'pending' };
+  return { contact, job };
 }
 
 // Identity always comes from the active session, never from arbitrary form attributes.
@@ -14,7 +51,9 @@ export function buildMessage(input, { id, ownerId, studentId, familyKey = '' }, 
   const { kind } = input;
   if (!['request', 'borrow', 'return', 'alert'].includes(kind)) throw Error('요청 종류를 확인해 주세요.');
   const isBook = kind === 'borrow' || kind === 'return';
-  const body = field(input.body, 1200, '내용', !isBook);
+  if (isBook && (!validDate(input.body) || input.body < koreaDate(nowISO)))
+    throw Error('방문 예정일은 오늘부터 선택할 수 있습니다.');
+  const body = isBook ? input.body : field(input.body, 1200, '내용', true);
   const book = isBook ? field(input.book, 300, '도서명', true) : '';
   const loanId = kind === 'return' ? input.loanId : '';
   if (kind === 'return' && !validInboxId(loanId)) throw Error('반납할 대출 기록을 선택해 주세요.');
@@ -28,14 +67,11 @@ export function buildMessage(input, { id, ownerId, studentId, familyKey = '' }, 
   };
 }
 
-function normalizeBook(book) {
-  return book.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-}
 // Parent profile loans already belong to a single student. Teacher workspaces must be filtered first.
 export function checkBookRequest(loans, message) {
   if (message.kind === 'borrow') {
-    const title = normalizeBook(message.book);
-    if (loans.some((l) => !l.returnedAt && normalizeBook(l.title) === title))
+    const title = normalizeTitle(message.book);
+    if (loans.some((l) => !l.returnedAt && normalizeTitle(l.title) === title))
       throw Error('이미 대출 중인 도서입니다.');
   }
   if (message.kind === 'return') {
@@ -58,7 +94,7 @@ export function resolveInbox(data, message, decision, nowISO = new Date().toISOS
   if (status === 'declined' || message.kind === 'request') return { data, message: result };
   const { studentId, book, loanId, id } = message;
   checkBookRequest(data.loans.filter((l) => l.studentId === studentId), message);
-  const today = new Date(Date.parse(nowISO) + 9 * 3600_000).toISOString().slice(0, 10);
+  const today = koreaDate(nowISO);
   let loans;
   if (message.kind === 'borrow') {
     if (data.loans.some((l) => l.id === id)) throw Error('이미 처리한 대출 요청입니다.');

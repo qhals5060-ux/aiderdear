@@ -16,6 +16,7 @@ const files = [
   'munsayu.avif',
   'records.js',
   'family-data.js',
+  'family-device.js',
   'family.js',
   'academy-demo.js',
   'catalog.js',

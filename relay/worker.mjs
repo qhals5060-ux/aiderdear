@@ -61,7 +61,10 @@ function database(request, token) {
         limit,
       };
       // The list response deliberately excludes subscription endpoints and keys.
-      if (devices) structuredQuery.select = { fields: ['ownerId', 'familyKey', 'role'].map(field) };
+      if (devices) {
+        const fields = key === 'teacherEmail' ? ['teacherEmail', 'role'] : ['ownerId', 'familyKey', 'role'];
+        structuredQuery.select = { fields: fields.map(field) };
+      }
       if (cursor) structuredQuery.startAt = {
         values: [{ referenceValue: ROOT + '/pushDevices/' + cursor }], before: false,
       };
@@ -75,7 +78,7 @@ function database(request, token) {
       if (result) doc.updateTime = result.updateTime;
       return Boolean(result);
     },
-    // A direct read rechecks the parent session and active family link at send time.
+    // A direct read rechecks the teacher allowlist or active session at send time.
     active: (name) => call('GET', name, null, [403, 404]),
     remove: (doc) => call('DELETE', doc.name + '?currentDocument.updateTime=' +
       encodeURIComponent(doc.updateTime), null, [404, 409, 412]),
@@ -91,6 +94,9 @@ function matches(job, device) {
       return role === 'teacher';
     case 'request':
       return role === 'teacher' && sameOwner;
+    case 'contact':
+      return role === 'teacher' && !!stringAt(device, 'teacherEmail') &&
+        stringAt(device, 'teacherEmail') === stringAt(job, 'teacherEmail');
     case 'result':
     case 'alert':
       return role === 'parent' && sameOwner && /^[a-f0-9]{64}$/.test(stringAt(job, 'familyKey')) &&
@@ -117,11 +123,20 @@ async function processJob(db, job, env, send, now, stats) {
   if (expired() || !deviceId.test(stringAt(job, 'refId')) || id !== kind + '_' + stringAt(job, 'refId'))
     return finish();
 
-  const parent = kind === 'alert' || kind === 'result';
+  let targetField = 'role', targetValue = 'teacher';
+  if (kind === 'contact') {
+    targetField = 'teacherEmail';
+    targetValue = stringAt(job, targetField);
+    if (stringAt(job, 'ownerId') !== 'staff-shared' || job.fields.familyKey?.stringValue !== '' ||
+        targetValue.length > 200 || targetValue !== targetValue.toLowerCase() ||
+        !/^[^\s@/]+@[^\s@/]+$/.test(targetValue)) return finish();
+  } else if (kind === 'alert' || kind === 'result') {
+    targetField = 'familyKey';
+    targetValue = stringAt(job, targetField);
+  }
   const cursor = stringAt(job, 'cursor');
   const count = SCAN_LIMIT - stats.scanned;
-  const devices = await db.query('pushDevices', parent ? 'familyKey' : 'role',
-    parent ? stringAt(job, 'familyKey') : 'teacher', count + 1, cursor);
+  const devices = await db.query('pushDevices', targetField, targetValue, count + 1, cursor);
   if (!devices.length) return finish();
 
   // A CAS on updateTime makes overlapping runs harmless. An interrupted run

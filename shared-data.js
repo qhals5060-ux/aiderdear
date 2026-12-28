@@ -75,6 +75,10 @@ export function catalogSnapshot(value) {
   }
   return { revision: value.revision, books: value.books, counts };
 }
+// Parent requests use titles only. Inventory, notes and private loans stay separate.
+export function borrowTitles(books) {
+  return validateBooks(books).map(book=>book.title.trim());
+}
 export function catalogFields({ revision, books, counts }) {
   validateBooks(books);
   must(counts.size <= 3000, '대출 중인 도서의 종류가 한도를 넘었습니다.');

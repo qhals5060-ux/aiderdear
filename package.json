@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests/academy*.mjs",
-    "check": "node --check academy.js && node --check academy-store.js && node --check academy-domain.js && node --check records.js && node --check family.js && node --check family-data.js && node --check academy-demo.js && node --check feedback-ui.js && node --check feedback-text.js && node --check inbox-ui.js && node --check inbox-data.js && node --check communication.js && node --check push.js && node --check sw.js && node --check shared-data.js && node --check staff.js && node --check catalog.js && node --check staff-key.js && node --check office-gate/worker.mjs && node --check staff-lessons.js && node --check lesson-view.js"
+    "check": "node --check academy.js && node --check academy-store.js && node --check academy-domain.js && node --check records.js && node --check family.js && node --check family-data.js && node --check family-device.js && node --check academy-demo.js && node --check feedback-ui.js && node --check feedback-text.js && node --check inbox-ui.js && node --check inbox-data.js && node --check communication.js && node --check push.js && node --check sw.js && node --check shared-data.js && node --check staff.js && node --check catalog.js && node --check staff-key.js && node --check office-gate/worker.mjs && node --check staff-lessons.js && node --check lesson-view.js"
   },
   "engines": { "node": ">=20" }
 }

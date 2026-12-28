@@ -44,23 +44,46 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
           ? 'family-status-late'
           : '';
 
-  function login({ role = '', loading = false, error = '', previewOnly = false, installAction = '' } = {}) {
+  function login({ role = '', loading = false, error = '', parentSaved = false, useCode = false, installAction = '' } = {}) {
     const disabled = loading ? ' disabled aria-disabled="true"' : '';
     const parent = role === 'parent';
     const teacher = role === 'teacher';
     const staff = role === 'staff';
     const roleButton = (name, label, caption, symbol, selected) =>
       `<button type="button" class="family-role${selected ? ' family-role-selected' : ''}" data-action="role-${name}" aria-pressed="${selected}"${disabled}><span class="family-role-icon" aria-hidden="true">${icon(symbol)}</span><strong>${label}</strong><small>${caption}</small></button>`;
-    const teacherForm = `<div class="family-teacher-login"><p class="family-form-intro">등록된 강사 Google 이메일로 로그인하세요.</p>${action('<span class="family-google" aria-hidden="true">G</span>Google 이메일 로그인', 'login', 'google', disabled)}</div>`;
+    const teacherForm = `<div class="family-teacher-login"><p class="family-form-intro">강사로 등록한 Google 계정을 사용하세요.</p>${action('<span class="family-google" aria-hidden="true">G</span>Google 이메일 로그인', 'login', 'google', disabled)}</div>`;
     const staffForm = `<form id="staff-login" class="family-parent-form" aria-label="실무자 로그인" aria-busy="${loading}"><label class="family-field"><span>실무자 입력어</span><input class="office-entry" name="entry" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128" placeholder="공용 입력어" required${disabled}></label><button type="submit" class="family-button family-button-primary"${disabled}>${loading ? '확인 중…' : '로그인'}</button></form>`;
-    const parentForm = `<form id="parent-login" class="family-parent-form" aria-label="학부모 로그인" aria-busy="${loading}"><label class="family-field"><span>휴대폰 번호</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" maxlength="30" required${disabled}></label><label class="family-field"><span>개별 연결 코드</span><input name="code" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="강사에게 받은 연결 코드" maxlength="128" required${disabled}></label><button type="submit" class="family-button family-button-primary"${disabled}>${loading ? '확인 중…' : '로그인'}</button></form>`;
-    return `<section class="family-login" aria-label="문해와 사유 로그인"><div class="family-login-shell"><div class="family-login-brand">${logo()}</div><h1 class="login-heading">로그인하기</h1><div class="family-role-list" role="group" aria-label="로그인 유형">${roleButton('parent', '학부모', '자녀 기록', 'users', parent)}${roleButton('teacher', '강사', '수업 관리', 'book', teacher)}${roleButton('staff', '실무자', '학원 운영', 'case', staff)}</div>${message(loading && !parent, error)}${parent ? parentForm : staff ? staffForm : teacher ? teacherForm : ''}${installAction ? `<div class="family-install">${installAction}</div>` : ''}</div></section>`;
+    const first = !parentSaved || useCode;
+    const codeFields = `<label class="family-field"><span>개별 연결 코드</span><input name="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="처음 연결할 때 한 번만 입력하세요" maxlength="128" required${disabled}></label>
+      <label class="family-remember"><input name="remember" type="checkbox" checked${disabled}>다음부터 이 기기에서 휴대폰 번호로 로그인</label>`;
+    const options = parentSaved ? `<div class="family-device-actions">${action(first ? '번호로 로그인' : '새 코드 입력','parent-switch','quiet',disabled)}
+      ${action('기기 등록 해제','parent-clear','quiet',disabled)}</div>` : '';
+    const parentForm = `<form id="parent-login" class="family-parent-form" aria-label="학부모 로그인" aria-busy="${loading}">
+      <label class="family-field"><span>휴대폰 번호</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" maxlength="30" required${disabled}></label>
+      ${first ? codeFields : ''}
+      <button type="submit" class="family-button family-button-primary"${disabled}>${loading ? '확인 중…' : '로그인'}</button>${options}
+    </form>`;
+    return `<section class="family-login" aria-label="문해와 사유 로그인">
+      <div class="family-login-shell">
+        <div class="family-login-brand">${logo()}</div>
+        <div class="family-login-heading">
+          <h1 class="login-heading">로그인하기</h1>
+          ${installAction ? `<div class="family-install">${installAction}</div>` : ''}
+        </div>
+        <div class="family-role-list" role="group" aria-label="로그인 유형">
+          ${roleButton('parent', '학부모', '자녀 기록', 'users', parent)}
+          ${roleButton('teacher', '강사', '수업 관리', 'book', teacher)}
+          ${roleButton('staff', '실무자', '학원 운영', 'case', staff)}
+        </div>
+        ${parent ? parentForm : staff ? staffForm : teacher ? teacherForm : ''}
+        ${message(loading && !parent, error)}
+      </div>
+    </section>`;
   }
 
   function portal({
     profile,
     tab = 'records',
-    books = [],
     loading = false,
     error = '',
     installAction = '',
@@ -82,7 +105,6 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
       feedback: '피드백',
       attachments: '첨삭',
       loans: '도서',
-      library: '교재',
     };
     const activeTab = Object.hasOwn(tabs, tab) ? tab : 'records';
     const days = ['일', '월', '화', '수', '목', '금', '토'];
@@ -136,15 +158,6 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
           ? `<div class="family-loans">${list.map((loan) => `<article class="family-loan"><div class="family-loan-heading"><strong>${esc(loan.title)}</strong><span class="family-badge${loan.returnedAt ? ' family-badge-returned' : ''}">${loan.returnedAt ? '반납 완료' : '대여 중'}</span></div>${!loan.returnedAt && loan.id && tools ? `<button type="button" class="btn small secondary" data-inbox="return" data-id="${esc(loan.id)}">반납 신청</button>` : ''}<div class="family-loan-dates"><span>대여 ${date(loan.borrowedAt)}</span>${loan.returnedAt ? `<span>반납 ${date(loan.returnedAt)}</span>` : loan.dueAt ? `<span>반납 예정 ${date(loan.dueAt)}</span>` : ''}</div></article>`).join('')}</div>`
           : blank('도서 대여 기록이 없습니다.'),
       );
-    } else if (activeTab === 'library') {
-      const list = [...items(books)].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
-      content = panel(
-        '학원 교재',
-        list.length,
-        list.length
-          ? fileList(list, 'book-download', true)
-          : blank(preview ? '교재는 로그인 후 내려받을 수 있습니다.' : '등록된 교재가 없습니다.'),
-      );
     } else {
       content = panel(
         '학습 기록',
@@ -170,22 +183,21 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
           : blank('학습 기록이 없습니다.'),
       );
     }
-    return `<div class="family-portal">${top}${child}${tools}${navigation}${message(loading, error)}<div id="family-content" class="family-content" role="tabpanel" aria-label="${tabs[activeTab]}">${content}</div></div>`;
+    return `<div class="family-portal">${top}<div class="family-summary">${child}${tools}</div>${navigation}${message(loading, error)}<div id="family-content" class="family-content" role="tabpanel" aria-label="${tabs[activeTab]}">${content}</div></div>`;
   }
 
   function panel(title, length, content) {
     return `<section class="family-panel"><div class="family-panel-heading"><h2>${title}</h2><span>${length}건</span></div>${content}</section>`;
   }
 
-  function fileList(list, downloadAction, library = false) {
+  function fileList(list, downloadAction) {
     return `<div class="family-files">${list
       .map((file) => {
         const name = String(file.name || '파일');
-        const display = library ? name.replace(/\.pdf$/i, '').replace(/_+/g, ' · ') : name;
         const info = [size(file.size), fullDate(String(file.createdAt || '').slice(0, 10))].filter(
           (value) => value && value !== '—',
         );
-        return `<article class="family-file"><span class="family-file-icon" aria-hidden="true">${icon('file')}</span><div class="family-file-description"><strong title="${esc(name)}">${esc(display)}</strong>${info.length ? `<span>${info.map(esc).join(' · ')}</span>` : ''}</div>${action('내려받기', downloadAction, 'secondary', idAttr(file.id))}</article>`;
+        return `<article class="family-file"><span class="family-file-icon" aria-hidden="true">${icon('file')}</span><div class="family-file-description"><strong title="${esc(name)}">${esc(name)}</strong>${info.length ? `<span>${info.map(esc).join(' · ')}</span>` : ''}</div>${action('내려받기', downloadAction, 'secondary', idAttr(file.id))}</article>`;
       })
       .join('')}</div>`;
   }

@@ -1,10 +1,11 @@
-import { staffData, validateStaff, loanDelta, catalogSnapshot, catalogFields, changeCounts, replaceBooks } from './shared-data.js';
+import { hasDevices, deviceLogin, rememberDevice, forgetDevice, clearDevices } from './family-device.js';
+import { borrowTitles as publicTitles, staffData, validateStaff, loanDelta, catalogSnapshot, catalogFields, changeCounts, replaceBooks } from './shared-data.js';
 import { lessonForStaff, publishLesson } from './staff-lessons.js';
 import { disablePush } from './push.js';
 import { demoData, starterSnapshot } from './academy-demo.js';
 import { entryProof, newGate } from './staff-key.js';
 import { familyKey, familyChanges } from './family-data.js';
-import { buildMessage, checkBookRequest, resolveInbox, validInboxId } from './communication.js';
+import { buildMessage, checkBookRequest, resolveInbox, validInboxId, teacherContact } from './communication.js';
 import {
   MAX_FILE_SIZE,
   CHUNK_SIZE,
@@ -184,16 +185,7 @@ function signedOut(error = '') {
   loaded = false;
   set({ status: 'signed-out', mode: 'none', error, user: null, data: createInitialData(), profile: null });
 }
-function checkLibraryAccess() {
-  if (
-    state.mode === 'parent' &&
-    state.profile &&
-    auth?.currentUser?.isAnonymous &&
-    state.user?.uid === auth.currentUser.uid
-  )
-    return;
-  schoolUser();
-}
+
 const invalidParent = '휴대폰 번호와 연결 코드를 확인해 주세요. 재발급된 코드는 이전 코드를 대신합니다.';
 async function finishCleanup(task) {
   let timer;
@@ -220,7 +212,7 @@ async function prepareRole(role) {
   }
   if (auth.currentUser?.uid === user.uid) await firebase.signOut(auth);
 }
-async function readFamily(user, key) {
+async function readFamily(user, key, enrollment = null) {
   stopParent();
   const token = ++generation;
   loaded = false;
@@ -235,11 +227,30 @@ async function readFamily(user, key) {
   const first = await firebase.getDocFromServer(doc);
   assertSession(token);
   if (!first.exists()) throw Error(invalidParent);
+  let rememberedId = enrollment?.id;
+  let warning = '';
+  if (enrollment?.phone) {
+    try {
+      if (enrollment.remember) rememberedId = await rememberDevice(enrollment.phone, key);
+      else {
+        const previous = await deviceLogin(enrollment.phone);
+        if (previous) await forgetDevice(previous.id);
+      }
+    } catch {
+      warning = '기기에 연결 정보를 저장하지 못했습니다. 다음 로그인 때는 연결 코드가 필요합니다.';
+    }
+  }
+  const parentSaved = await hasDevices();
+  assertSession(token);
   linkedFamilyKey = key;
-  set({ user: { uid: user.uid }, mode: 'parent', status: 'ready', profile: first.data(), error: '' });
+  set({ user:{uid:user.uid}, mode:'parent', status:'ready', profile:first.data(), error:warning, parentSaved });
   const lostAccess = async () => {
     if (token !== generation) return;
     signedOut('학부모 연결이 해제되었습니다. 새 연결 코드를 발급받아 주세요.');
+    if (rememberedId) {
+      await forgetDevice(rememberedId).catch(()=>{});
+      set({parentSaved:await hasDevices()});
+    }
     if (auth?.currentUser?.uid === user.uid) {
       await finishCleanup(firebase.deleteDoc(sessionDoc(user.uid)));
       if (auth.currentUser?.uid === user.uid) await firebase.signOut(auth);
@@ -261,6 +272,7 @@ async function readFamily(user, key) {
 }
 const staffRef = () => firebase.doc(cloud, 'staffWorkspace', 'main');
 const catalogRef = () => firebase.doc(cloud, 'academyCatalog', 'main');
+const titlesRef = () => firebase.doc(cloud, 'academyBorrow', 'main');
 const schoolMode = () => ['cloud', 'staff'].includes(state.mode);
 
 function schoolUser() {
@@ -282,9 +294,13 @@ async function changeCatalog(transaction, token, update) {
   const ref = catalogRef();
   const snapshot = await transaction.get(ref);
   assertSession(token);
-  const next = update(catalogSnapshot(snapshot.data()));
+  const current = catalogSnapshot(snapshot.data());
+  const next = update(current);
   const fields = catalogFields(next);
   transaction.set(ref, { ...fields, updatedAt: firebase.serverTimestamp() });
+  const titles = publicTitles(next.books);
+  if (!snapshot.exists() || JSON.stringify(titles) !== JSON.stringify(publicTitles(current.books)))
+    transaction.set(titlesRef(), {titles,updatedAt:firebase.serverTimestamp()});
   return { ...next, revision: fields.revision };
 }
 function saveBooks(next, previous) {
@@ -467,6 +483,42 @@ function watchMessages(callback, onError) {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
     callback(rows);
   }, onError);
+}
+function watchContacts(callback, onError) {
+  if (!schoolMode() || !notificationContext()) return () => {};
+  const staff = state.mode === 'staff';
+  const email = state.user.email;
+  const ref = firebase.collection(cloud, 'academyContacts');
+  const source = staff ? ref : firebase.query(ref, firebase.where('teacherEmail', '==', email));
+  return watchFeeds({ contacts: source }, (_, snapshot) => {
+    callback(snapshot.docs.flatMap((doc) => {
+      const item = doc.data();
+      if (item.id !== doc.id || (!staff && item.teacherEmail !== email)) return [];
+      return [{ id: doc.id, body: item.body, teacherEmail: item.teacherEmail,
+        createdAt: item.createdAt.toDate().toISOString(), outgoing: staff }];
+    }));
+  }, onError);
+}
+function sendTeacherContact(teacherId, body, expectedEmail) {
+  return withInboxSession(async ({staff}, token) => {
+    if (!staff || state.mode !== 'staff') throw Error('실무자 로그인이 필요합니다.');
+    const id = crypto.randomUUID();
+    try {
+      await firebase.runTransaction(cloud, async (tx) => {
+        const directory = await tx.get(staffRef());
+        assertSession(token);
+        const { contact, job } = teacherContact(directory.data()?.data?.teachers || [],
+          teacherId, body, expectedEmail, id, firebase.serverTimestamp());
+        tx.set(firebase.doc(cloud, 'academyContacts', id), contact);
+        tx.set(firebase.doc(cloud, 'pushJobs', 'contact_' + id), job);
+      });
+    } catch (error) {
+      if (error.code?.includes('permission-denied'))
+        throw Error('전송하지 못했습니다. 강사 로그인용으로 등록된 이메일과 실무자 로그인 상태를 확인해 주세요.');
+      throw error;
+    }
+    return {id};
+  });
 }
 function watchBoard(callback, onError) {
   if (!schoolMode() || !notificationContext()) return () => {};
@@ -698,6 +750,8 @@ function download(blob, filename) {
 export const store = {
   notificationContext,
   watchMessages,
+  watchContacts,
+  sendTeacherContact,
   watchBoard,
   watchCatalog,
   saveBooks,
@@ -745,7 +799,8 @@ export const store = {
     if (selectedLocal) return store.useLocal();
     set({ status: 'loading', error: '' });
     try {
-      await loadSDK();
+      const [,parentSaved] = await Promise.all([loadSDK(),hasDevices()]);
+      state = {...state,parentSaved};
       if (authSubscription) authSubscription();
       authSubscription = firebase.onAuthStateChanged(auth, async (user) => {
         if (loginPending || selectedLocal) return;
@@ -841,25 +896,59 @@ export const store = {
       loginPending = false;
     }
   },
-  async loginParent(phone, code) {
-    if (queued || loginPending) return;
-    const key = await familyKey(phone, code);
-    if (loginPending) return;
+  async loginParent(phone, code, remember = true) {
+    if (queued || loginPending || state.mode !== 'none') return;
+    const saved = code == null ? await deviceLogin(phone) : null;
+    if (code == null && !saved) {
+      throw Object.assign(Error('이 기기에 등록되지 않은 번호입니다. 처음 한 번 연결 코드를 입력해 주세요.'),{needsCode:true});
+    }
+    const key = saved ? saved.link : await familyKey(phone, code);
+    if (queued || loginPending || state.mode !== 'none') return;
     loginPending = true;
     try {
-      set({ status: 'loading', error: '' });
+      set({status:'loading', error:''});
       await loadSDK();
       await prepareRole('parent');
-      const { user } = await firebase.signInAnonymously(auth);
-      await firebase.setDoc(sessionDoc(user.uid), { key });
-      await readFamily(user, key);
+      const {user} = await firebase.signInAnonymously(auth);
+      if (!saved && !remember) await firebase.setPersistence(auth, firebase.browserSessionPersistence);
+      else await firebase.setPersistence(auth, firebase.browserLocalPersistence);
+      await firebase.setDoc(sessionDoc(user.uid), {key});
+      await readFamily(user, key, saved ? {id:saved.id} : {phone,remember});
       lockOnLaunch = false;
     } catch (e) {
+      const revoked = saved && (e.code?.includes('permission-denied') || e.message === invalidParent);
+      if (revoked) {
+        await forgetDevice(saved.id).catch(()=>{});
+        state = {...state,parentSaved:await hasDevices()};
+      }
       if (auth) await rejectLogin(e, auth.currentUser?.uid);
       else signedOut(message(e));
+      if (revoked) throw Object.assign(Error('이전 연결이 만료되었습니다. 새 연결 코드를 입력해 주세요.'),{needsCode:true});
     } finally {
       loginPending = false;
     }
+  },
+  async clearParentDevices() {
+    if (loginPending || state.mode !== 'none') return;
+    await clearDevices();
+    set({parentSaved:false, error:''});
+    const user = auth?.currentUser;
+    if (!user?.isAnonymous) return;
+    const session = await firebase.getDocFromServer(sessionDoc(user.uid));
+    if (session.exists() && auth.currentUser?.uid === user.uid) {
+      await store.logout(()=>disablePush({auth,cloud,firebase}));
+    }
+  },
+  async borrowTitles() {
+    if (state.mode === 'demo') return publicTitles(catalogSnapshot(null).books);
+    const token = generation;
+    if (state.mode !== 'parent' || !notificationContext()?.familyKey) throw Error('학부모 로그인이 필요합니다.');
+    const snap = await firebase.getDocFromServer(titlesRef());
+    assertSession(token);
+    const titles = snap.data()?.titles;
+    if (!Array.isArray(titles) || titles.some(t=>typeof t !== 'string' || !t.trim() || t.length>300))
+      throw Error('도서 목록을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+    return titles.map(t=>t.trim());
   },
   async logout(disconnect) {
     if (queued) throw Error('저장이 끝난 뒤 로그아웃해 주세요.');
@@ -966,8 +1055,7 @@ export const store = {
   async getBoard(collectionName) {
     if (!['academyLibrary', 'academyNotices'].includes(collectionName)) throw Error('잘못된 게시판입니다.');
     const token = generation;
-    if (collectionName === 'academyLibrary') checkLibraryAccess();
-    else schoolUser();
+    schoolUser();
     try {
       const results = await firebase.getDocsFromServer(firebase.collection(cloud, collectionName));
       assertSession(token);
@@ -1048,7 +1136,7 @@ export const store = {
   },
   async downloadBook(book) {
     const token = generation;
-    checkLibraryAccess();
+    schoolUser();
     if (
       !book ||
       book.type !== 'application/pdf' ||

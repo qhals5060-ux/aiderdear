@@ -24,7 +24,7 @@ export function validateBooks(rows) {
       throw Error('도서 등록 정보를 확인해 주세요.');
     if (Object.keys(row).some((k) => !['id', 'title', 'total', 'location', 'note'].includes(k)))
       throw Error('도서 정보 형식을 확인해 주세요.');
-    if (typeof row.title !== 'string' || !normalizeTitle(row.title) || row.title.length > 300)
+    if (typeof row.title !== 'string' || !normalizeTitle(row.title) || /[\r\n]/.test(row.title) || row.title.length > 300)
       throw Error('도서명을 300자 이내로 입력해 주세요.');
     if (titles.has(normalizeTitle(row.title))) throw Error('이미 등록된 도서명입니다. 기존 도서의 보유 수량을 수정해 주세요.');
     if (row.total !== null && (!Number.isInteger(row.total) || row.total < 0 || row.total > 9999))

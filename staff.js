@@ -54,6 +54,7 @@ function guardRemoval(data, kind, id) {
 export function makeStaff({
   get,
   save,
+  sendTeacherContact,
   esc,
   icon,
   header,
@@ -203,7 +204,7 @@ export function makeStaff({
         'history',
         ref(kind, row.id) +
           ` data-staff-section="${section}" aria-expanded="${expandedFor(kind, row.id, section)}"`,
-        'small staff-detail-toggle',
+        'small staff-detail-toggle' + (n >= 100 ? ' staff-many' : ''),
       );
     const other =
       kind === 'teachers'
@@ -280,12 +281,6 @@ export function makeStaff({
             teachers.get(r.teacherId),
           ].some((v) => normalize(v).includes(query))),
     );
-    if (!rows.length)
-      return empty(
-        data[kind].length
-          ? '검색 조건에 맞는 항목이 없습니다.'
-          : '등록된 ' + labels[kind] + (kind === 'tasks' || kind === 'teachers' ? '가' : '이') + ' 없습니다.',
-      );
     if (kind === 'tasks')
       rows.sort(
         (a, b) =>
@@ -309,7 +304,11 @@ export function makeStaff({
           : `<span class="staff-state ${status === statuses[kind][0] ? 'active' : ''}">${esc(status)}</span>`;
       const complaints = complaintsById.get(row.id) || [];
       const evaluations = evaluationsById.get(row.id) || [];
-      const buttons = `<div class="staff-buttons">${editLink(kind, row, '편집', 'btn secondary small')}${removeButton(kind, row)}</div>${recordLinks(kind, row, complaints, evaluations)}`;
+      const contact =
+        kind === 'teachers' && status !== '퇴직'
+          ? button('강사 연락', 'contact', ref(kind, row.id) + ` title="${esc(row.name)} 강사에게 연락"`, 'primary small')
+          : '';
+      const buttons = `<div class="staff-controls"><div class="staff-buttons${contact ? ' with-contact' : ''}">${contact}${editLink(kind, row, '편집', 'btn secondary small')}${removeButton(kind, row)}</div>${recordLinks(kind, row, complaints, evaluations)}</div>`;
       const values =
         kind === 'students'
           ? [
@@ -338,7 +337,13 @@ export function makeStaff({
               ];
       return `<tr>${values.map((value, i) => `<td data-label="${columns[i]}">${value}</td>`).join('')}</tr>${recordHistory(kind, row, complaints, evaluations, data)}`;
     });
-    return `<table class="staff-table staff-${kind}" aria-label="${labels[kind]} 목록"><thead><tr>${columns.map((v) => `<th>${v}</th>`).join('')}</tr></thead><tbody>${cells.join('')}</tbody></table>`;
+    if (!cells.length) {
+      const message = data[kind].length
+        ? '검색 조건에 맞는 항목이 없습니다.'
+        : '등록된 ' + labels[kind] + (kind === 'tasks' || kind === 'teachers' ? '가' : '이') + ' 없습니다.';
+      cells.push(`<tr class="staff-empty"><td colspan="${columns.length}">${empty(message)}</td></tr>`);
+    }
+    return `<table class="staff-table staff-${kind}" aria-label="${labels[kind]} 목록"><thead><tr>${columns.map((v) => `<th scope="col">${v}</th>`).join('')}</tr></thead><tbody>${cells.join('')}</tbody></table>`;
   }
   function directory(kind, data) {
     const work = kind !== 'students',
@@ -346,7 +351,7 @@ export function makeStaff({
       tasks = kind === 'tasks';
     const title = work ? '업무' : '학생 관리';
     const segment = work
-      ? `<div class="segment">${['tasks', 'teachers'].map((k) => button(k === 'tasks' ? '행정 업무' : '강사 관리', 'tab', ref(k) + ` aria-pressed="${tab === k}"`, tab === k ? 'active' : '')).join('')}</div>`
+      ? `<div class="segment" role="group" aria-label="업무 구분">${['tasks', 'teachers'].map((k) => button(k === 'tasks' ? '행정 업무' : '강사 관리', 'tab', ref(k) + ` aria-pressed="${tab === k}"`, tab === k ? 'active' : '')).join('')}</div>`
       : '';
     const placeholder =
       kind === 'students'
@@ -566,6 +571,42 @@ export function makeStaff({
       });
     });
   }
+  function contactTeacher(id) {
+    const token = epoch;
+    const recipient = () => get().teachers.find((t) => t.id === id && t.status !== '퇴직');
+    const teacher = recipient();
+    if (!teacher) stale();
+    const { name, email } = teacher;
+    const address = String(email || '').trim().toLowerCase();
+    if (address.length > 200 || !/^[^\s@/]+@[^\s@/]+\.[^\s@/.]+$/.test(address))
+      invalid('강사 이름 옆의 ‘편집’에서 강사 로그인 이메일을 확인해 주세요.');
+    let sending = false;
+    openDialog(
+      '강사 연락',
+      `<div class="span-2 staff-identity staff-recipient"><strong>${esc(name)} 강사</strong><span>${esc(address)}</span></div>` +
+        '<label class="field span-2">연락 내용<textarea name="body" rows="5" maxlength="1200" required autofocus placeholder="강사에게 전달할 내용을 입력해 주세요."></textarea></label>',
+      async (f) => {
+        if (sending) invalid('이미 전송 중입니다.');
+        if (token !== epoch) stale();
+        const current = recipient();
+        if (!current || current.email !== email || current.name !== name) stale();
+        const body = String(f.get('body') || '').trim();
+        if (!body) invalid('연락 내용을 입력해 주세요.');
+        if (body.length > 1200) invalid('연락 내용은 1,200자까지 입력할 수 있습니다.');
+        sending = true;
+        try {
+          await sendTeacherContact(id, body, email);
+        } catch (error) {
+          sending = false;
+          throw error;
+        }
+        if (token !== epoch) return { stayOpen: true };
+        toast(`${name} 강사에게 알림을 보냈습니다.`);
+        return { quiet: true };
+      },
+      '보내기',
+    );
+  }
   function remove(kind, id) {
     const data = get(),
       update = change(kind, id);
@@ -609,6 +650,8 @@ export function makeStaff({
     if (!btn) return;
     const { staffAction: action, staffKind: kind, staffId: id, staffDate: day } = btn.dataset;
     try {
+      if (action === 'contact' && kind === 'teachers' && activeRoute === 'work' && tab === 'teachers')
+        return contactTeacher(id);
       if (action === 'history' || action === 'add-history') {
         const section = btn.dataset.staffSection;
         if (

@@ -1,7 +1,8 @@
 import { demoData, exampleStudent } from './academy-demo.js';
 import { forLesson } from './staff-lessons.js';
-import { classWeek, sampleInbox, entries, typeNames } from './inbox-data.js';
-import { buildMessage, resolveInbox, checkBookRequest } from './communication.js';
+import { classWeek, sampleInbox, entries, typeNames, messageText } from './inbox-data.js';
+import { borrowChoices, buildMessage, resolveInbox, checkBookRequest, koreaDate } from './communication.js';
+import { normalizeTitle } from './catalog.js';
 import { familyProjection } from './family-data.js';
 import { queuePush, togglePush, pushState, disablePush } from './push.js';
 
@@ -21,6 +22,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
   let key = '',
     stop = [],
     messages = [],
+    contacts = [],
     posts = [],
     books = [],
     parentDemo = false,
@@ -37,7 +39,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
   let practice, examples = [];
   const withExamples = () => get().mode === 'cloud' && exampleStudent(student('sample-student'));
   const starter = () => withExamples() && !student('sample-student').parentKey;
-  const list = () => entries(withExamples() ? [...messages, ...examples] : messages, posts, books, parent());
+  const list = () => entries(withExamples() ? [...messages, ...examples] : messages, posts, books, parent(), contacts);
   const unread = () => list().filter((m) => m.inbound && !seen.has(m.key));
   const dialog = document.createElement('dialog');
   dialog.className = 'mailbox';
@@ -125,6 +127,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     details.replaceChildren();
     dialog.replaceChildren();
     messages = [];
+    contacts = [];
     practice = withExamples() ? demoData() : null;
     examples = practice ? sampleInbox().map(row=>({...row, example:true})) : [];
     books = [];
@@ -160,6 +163,18 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
         if (token === accountSeq) feed(rows);
       }, fail),
     );
+    if (s.mode === 'cloud' || s.mode === 'staff') {
+      let ready = false;
+      stop.push(store.watchContacts((rows) => {
+        if (token !== accountSeq) return;
+        const known = new Set(contacts.map((c) => c.id));
+        contacts = rows;
+        if (ready && rows.some((c) => !c.outgoing && !known.has(c.id) && !seen.has('contact_' + c.id)))
+          toast('실무자에게서 새 연락이 왔습니다.');
+        ready = true;
+        refresh();
+      }, fail));
+    }
     if (!parent())
       stop.push(
         store.watchBoard((rows) => {
@@ -192,18 +207,19 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     };
   }
   function card(m) {
-    const s = student(m.studentId),
-      from = parent()
+    const contact = m.kind === 'contact',
+      s = contact ? null : student(m.studentId),
+      from = contact && m.outgoing ? '받는 강사 · ' + esc(m.teacherEmail) : parent()
         ? ''
         : s
           ? esc(s.name) + ' · ' + (s.parentName ? esc(s.parentName) + ' 보호자' : '보호자')
           : '';
     const notice = ['post', 'book'].includes(m.kind),
       alert = m.kind === 'alert',
-      todo = !notice && !alert && m.status === 'pending';
-    const category =
-      notice || alert ? typeNames[m.kind] : m.kind === 'request' && parent() ? '문의' : typeNames[m.kind];
-    const status = notice || alert ? '' : todo ? '대기 중' : m.status === 'done' ? '처리 완료' : '보류';
+      todo = !contact && !notice && !alert && m.status === 'pending';
+    const category = contact && m.outgoing ? '강사 연락'
+      : m.kind === 'request' && parent() ? '문의' : typeNames[m.kind];
+    const status = contact || notice || alert ? '' : todo ? '대기 중' : m.status === 'done' ? '처리 완료' : '보류';
     const attrs = `data-key="${esc(m.key)}"`;
     const badge = alert ? `${m.week ? m.week + '주차 · ' : ''}${esc(m.lessonDate || '')}` : status;
     const action = notice
@@ -222,13 +238,13 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
         : '';
     const fresh = m.inbound && !seen.has(m.key);
     return `<article class="mail-card ${fresh ? 'is-new' : ''}"><div class="mail-line"><strong>${m.example ? '예시 · ' : ''}${category}</strong>${badge ? `<span>${badge}</span>` : ''}<time>${fmt(m.date)}</time></div>
-    ${from ? `<div class="mail-from">${from}</div>` : ''}${m.book ? `<b class="mail-title">${esc(m.book)}</b>` : ''}${m.body ? `<p>${esc(m.body)}</p>` : ''}
+    ${from ? `<div class="mail-from">${from}</div>` : ''}${m.book ? `<b class="mail-title">${esc(m.book)}</b>` : ''}${m.body ? `<p>${esc(messageText(m))}</p>` : ''}
     ${m.reply ? `<p class="mail-reply"><b>강사 답변</b> ${esc(m.reply)}</p>` : ''}
     <div class="mail-actions">${link}${fresh ? button('읽음', 'read', attrs, 'ghost') : ''}${action}</div></article>`;
   }
   function draw() {
     const items = list().filter((m) =>
-      filter === 'in' ? m.inbound : parent() ? m.kind !== 'alert' : m.kind === 'alert',
+      filter === 'in' ? m.inbound : parent() ? m.kind !== 'alert' : !m.inbound,
     );
     const pos = dialog.querySelector('.mail-feed')?.scrollTop || 0;
     dialog.innerHTML =
@@ -255,6 +271,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       event.preventDefault();
       if (f.dataset.busy) return;
       const submit = f.querySelector('[type=submit]');
+      if (submit.disabled || token !== accountSeq) return;
       submit.disabled = true;
       f.dataset.busy = '1';
       try {
@@ -273,6 +290,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       }
     };
     details.showModal();
+    return f;
   }
   details.addEventListener('cancel', (e) => {
     if (details.querySelector('form')?.dataset.busy) e.preventDefault();
@@ -308,7 +326,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
           m.status === 'pending' &&
           m.kind === input.kind &&
           (input.kind === 'borrow'
-            ? m.book.replace(/\s/g, '') === input.book.replace(/\s/g, '')
+            ? normalizeTitle(m.book) === normalizeTitle(input.book)
             : m.loanId === input.loanId),
       );
       if (same) throw Error('이미 신청한 도서입니다. 신청 내역을 확인해 주세요.');
@@ -332,6 +350,42 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       : pushed
         ? text
         : '사이트에 전달했습니다. 기기 알림은 예약하지 못했습니다.';
+  }
+  function loadBorrowTitles(f, allowed) {
+    const token = accountSeq;
+    const select = f.querySelector('[name="book"]');
+    const submit = f.querySelector('[type=submit]');
+    const status = f.querySelector('[data-borrow-status]');
+    const retry = f.querySelector('[data-borrow-retry]');
+    const current = () => token === accountSeq && details.open && details.querySelector('form') === f && parent();
+    async function load() {
+      retry.hidden = true;
+      select.disabled = submit.disabled = true;
+      status.textContent = '도서관 목록을 불러오는 중입니다.';
+      try {
+        const titles = await store.borrowTitles();
+        if (!current()) return;
+        const choices = borrowChoices(titles, profile().loans, messages);
+        if (!choices.length) {
+          status.textContent = titles.length
+            ? '대출 중이거나 이미 신청한 도서를 제외하면 신청 가능한 책이 없습니다.'
+            : '현재 도서관에 대출 가능한 도서가 없습니다.';
+          retry.hidden = false;
+          return;
+        }
+        for (const title of choices) allowed.add(title);
+        select.innerHTML = '<option value="">도서를 선택하세요</option>' +
+          choices.map((title) => `<option value="${esc(title)}">${esc(title)}</option>`).join('');
+        select.disabled = submit.disabled = false;
+        status.textContent = '';
+      } catch {
+        if (!current()) return;
+        status.textContent = '도서 목록을 불러오지 못했습니다. 연결을 확인해 주세요.';
+        retry.hidden = false;
+      }
+    }
+    retry.onclick = load;
+    load();
   }
   function compose(kind, el) {
     const alert = kind === 'alert',
@@ -359,22 +413,26 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     const who = alert
       ? `<p class="mail-context">${esc(s.name)} · ${esc(course?.title)} · ${s.parentName ? esc(s.parentName) + ' 보호자님' : '학부모님'}</p><div class="mail-pair"><label>수업 주차<input type="number" name="week" min="1" max="999" value="${Number(el.dataset.week)}" required></label><label>수업일<input name="lessonDate" type="date" value="${esc(el.dataset.date)}" required></label></div>`
       : '';
+    const allowed = new Set();
     const book =
       kind === 'borrow'
-        ? '<label>도서명<input required name="book" placeholder="대출할 책 제목" maxlength="300"></label>'
+        ? '<label>대출 도서<select name="book" required disabled><option value="">도서를 선택하세요</option></select></label><div class="mail-borrow"><span role="status" data-borrow-status></span><button class="btn small secondary" type="button" data-borrow-retry hidden>다시 불러오기</button></div>'
         : kind === 'return'
           ? `<label>반납 도서<select name="loanId" required>${openLoans.map((l) => `<option value="${esc(l.id)}" ${l.id === el.dataset.id ? 'selected' : ''}>${esc(l.title)} · ${esc(l.borrowedAt)}</option>`).join('')}</select></label>`
           : '';
     const text = alert ? '이번 수업의 학습 기록을 확인해 주세요.' : '';
     const title = alert ? '알림 보내기' : kind === 'request' ? '강사에게 요청 보내기' : typeNames[kind];
-    form(
+    const f = form(
       title,
       who +
         (sampleAlert ? '<p class="alert-hint">예시 학생입니다. 학부모와 실무자에게 실제로 전달되지 않습니다.</p>' : alert ? `<p class="alert-hint">알림 전송 시 이 수업의 출결·과제·시험과 전달 완료한 피드백이 실무자에게 공유됩니다.</p><div data-alert-files>${fileChoices(el.dataset.date)}</div>` : '') +
         book +
-        `<label>${alert ? '알림 내용' : book ? '덧붙일 말 · 선택' : '요청 내용'}<textarea name="body" rows="4" maxlength="1200" ${book ? '' : 'required'} placeholder="${alert ? '학부모에게 전할 내용' : '강사에게 남길 내용을 입력하세요.'}">${text}</textarea></label>`,
+        (book
+          ? `<label>방문 예정일<input type="date" name="body" min="${koreaDate()}" required></label>`
+          : `<label>${alert ? '알림 내용' : '요청 내용'}<textarea name="body" rows="4" maxlength="1200" required placeholder="${alert ? '학부모에게 전할 내용' : '강사에게 남길 내용을 입력하세요.'}">${text}</textarea></label>`),
       demo() || sampleAlert ? '연습 전송' : alert ? '알림 보내기' : book ? '신청하기' : '요청 보내기',
       async (f) => {
+        if (kind === 'borrow' && !allowed.has(f.book)) throw Error('도서관 목록에서 도서를 선택해 주세요.');
         if (kind === 'return') f.book = openLoans.find((l) => l.id === f.loanId)?.title;
         if (alert) {
           f.week = Number(f.week);
@@ -384,6 +442,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
         return send({ ...f, kind });
       },
     );
+    if (kind === 'borrow') loadBorrowTitles(f, allowed);
     if (alert) {
       const day = details.querySelector('[name="lessonDate"]');
       day.addEventListener('change', () => {
@@ -396,7 +455,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     const label = m.kind === 'request' ? '답변 및 처리' : m.kind === 'borrow' ? '대출 처리' : '반납 처리';
     form(
       label,
-      `<div class="mail-context">${esc(student(m.studentId)?.name || '학생')} · ${typeNames[m.kind]}<p>${esc([m.book, m.body].filter(Boolean).join('\n'))}</p></div><label>처리 결과<select name="status"><option value="done">${m.kind === 'request' ? '처리 완료' : m.kind === 'borrow' ? '대출 승인 · 대출 기록 추가' : '반납 확인 · 반납 기록 저장'}</option><option value="declined">보류</option></select></label><label>학부모에게 남길 답변<textarea rows="3" name="reply" maxlength="600" ${m.kind === 'request' ? 'required' : ''}></textarea></label>`,
+      `<div class="mail-context">${esc(student(m.studentId)?.name || '학생')} · ${typeNames[m.kind]}<p>${esc([m.book, messageText(m)].filter(Boolean).join('\n'))}</p></div><label>처리 결과<select name="status"><option value="done">${m.kind === 'request' ? '처리 완료' : m.kind === 'borrow' ? '대출 승인 · 대출 기록 추가' : '반납 확인 · 반납 기록 저장'}</option><option value="declined">보류</option></select></label><label>학부모에게 남길 답변<textarea rows="3" name="reply" maxlength="600" ${m.kind === 'request' ? 'required' : ''}></textarea></label>`,
       demo() || m.example ? '연습 처리' : '처리 결과 보내기',
       async (f) => {
         if (m.example) {

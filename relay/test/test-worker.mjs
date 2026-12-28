@@ -23,6 +23,9 @@ function fixture(kind, age = 1000) {
       familyKey: str(['post', 'book'].includes(kind) ? '' : key), createdAt: stamp(time - age),
     }, updateTime: new Date(time - age).toISOString(),
   };
+  if (kind === 'contact') Object.assign(job.fields, {
+    ownerId: str('staff-shared'), familyKey: str(''), teacherEmail: str('target@example.org'),
+  });
   const device = (id, ownerId, role = 'teacher', familyKey = role === 'teacher' ? '' : key) => {
     const name = documents + '/pushDevices/' + id;
     devices.set(name, {
@@ -35,6 +38,7 @@ function fixture(kind, age = 1000) {
         } } },
       },
     });
+    return devices.get(name).fields;
   };
   const mock = { refreshes: 0, race: false };
   const request = async (url, options) => {
@@ -52,13 +56,18 @@ function fixture(kind, age = 1000) {
       const { collectionId } = q.from[0];
       queries.push(collectionId);
       const { field, value } = q.where.fieldFilter;
+      if (kind === 'contact' && collectionId === 'pushDevices') {
+        assert.equal(field.fieldPath, 'teacherEmail');
+        assert.deepEqual(value, job.fields.teacherEmail);
+        assert.deepEqual(q.select.fields.map((f) => f.fieldPath).sort(), ['role', 'teacherEmail']);
+      }
       assert.ok(q.limit > 0 && q.limit <= 5);
       const cursor = q.startAt?.values[0].referenceValue || '';
       assert.deepEqual(q.orderBy, [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }]);
       if (cursor) assert.equal(q.startAt.before, false);
       assert.ok(['pushJobs', 'pushDevices'].includes(collectionId));
       const rows = collectionId === 'pushJobs' ? [job] : [...devices.values()];
-      return response(200, rows.filter((doc) => doc.fields[field.fieldPath].stringValue === value.stringValue && doc.name > cursor)
+      return response(200, rows.filter((doc) => doc.fields[field.fieldPath]?.stringValue === value.stringValue && doc.name > cursor)
         .sort((a,b) => a.name < b.name ? -1 : 1).slice(0, q.limit).map((doc) => ({
           document: q.select ? { ...doc, fields: Object.fromEntries(q.select.fields.map(({fieldPath}) => [fieldPath,doc.fields[fieldPath]])) } : doc,
         })));
@@ -68,6 +77,7 @@ function fixture(kind, age = 1000) {
       assert.ok(device);
       const id = path.split('/').pop();
       verified.push(id);
+      mock.beforeGet?.(id, device);
       return revoked.has(id) ? response(403) : response(200, device);
     }
     const params = new URLSearchParams(search);
@@ -126,6 +136,50 @@ for (const kind of ['alert', 'result', 'request', 'post', 'book']) {
     assert.equal((await f.tick()).jobs, 0);
   });
 }
+
+test('staff contacts reach only current devices of the addressed teacher, with no message or email in the push', async () => {
+  const f = fixture('contact');
+  const email = f.job.fields.teacherEmail;
+  for (const id of ['a', 'b', 'revoked']) f.device(id, 'target').teacherEmail = email;
+  f.revoked.add('revoked');
+  f.device('different', 'other').teacherEmail = str('other@example.org');
+  f.device('staff', 'staff-shared');
+  f.device('family', 'target', 'parent');
+  f.device('badrole', 'other', 'parent').teacherEmail = email;
+  const stats = await f.tick();
+  assert.equal(stats.done, 1);
+  assert.equal(stats.scanned, 4);
+  assert.deepEqual(f.verified, ['a', 'b', 'revoked']);
+  assert.deepEqual(f.deliveries, ['a', 'b'].map(id => ({ id, payload: { kind: 'contact', id: 'contact_msg' } })));
+  assert.equal((await f.tick()).jobs, 0);
+});
+
+test('staff contacts recheck email and role after the device query', async () => {
+  const f = fixture('contact');
+  for (const id of ['changed', 'missing', 'parent']) f.device(id, 'target').teacherEmail = f.job.fields.teacherEmail;
+  f.beforeGet = (id, device) => {
+    if (id === 'changed') device.fields.teacherEmail = str('other@example.org');
+    if (id === 'missing') delete device.fields.teacherEmail;
+    if (id === 'parent') device.fields.role = str('parent');
+  };
+  assert.equal((await f.tick()).done, 1);
+  assert.deepEqual(f.verified, ['changed', 'missing', 'parent']);
+  assert.deepEqual(f.deliveries, []);
+});
+
+test('invalid staff contacts never query or notify devices', async () => {
+  for (const bad of [
+    { teacherEmail: undefined }, { teacherEmail: str('') }, { teacherEmail: str('no-address') },
+    { teacherEmail: str('UPPER@example.org') }, { teacherEmail: str('a/b@example.org') },
+    { ownerId: str('other') }, { familyKey: str(key) },
+  ]) {
+    const f = fixture('contact');
+    Object.assign(f.job.fields, bad);
+    assert.equal((await f.tick()).done, 1);
+    assert.deepEqual(f.queries, ['pushJobs']);
+    assert.deepEqual(f.deliveries, []);
+  }
+});
 
 test('large broadcasts continue by name across bounded ticks without sending twice', async () => {
   const f = fixture('post');

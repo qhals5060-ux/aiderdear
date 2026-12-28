@@ -136,6 +136,24 @@ service cloud.firestore {
         && request.resource.data.revision == resource.data.revision + 1;
       allow list, delete: if false;
     }
+    // Expose titles alone, never the full catalog or teaching materials.
+    match /academyBorrow/main {
+      function catalogWritten() {
+        let ref = /databases/$(database)/documents/academyCatalog/main;
+        let next = getAfter(ref).data;
+        return next.updatedAt == request.time
+          && (!exists(ref) || next.revision == get(ref).data.revision + 1);
+      }
+      function validTitles(p) {
+        return p.keys().hasOnly(['titles','updatedAt'])
+          && p.updatedAt == request.time && p.titles is list && p.titles.size() <= 2000
+          // Only a flat list of single-line strings can survive this round trip.
+          && (p.titles.size() == 0 || p.titles.join('\n').split('\n') == p.titles);
+      }
+      allow get: if activeFamily() || academyUser();
+      allow create, update: if academyUser() && validTitles(request.resource.data) && catalogWritten();
+      allow list, delete: if false;
+    }
     match /familySessions/{authUid} {
       allow get, delete: if anonymousUser() && request.auth.uid == authUid;
       allow list: if false;
@@ -183,13 +201,20 @@ service cloud.firestore {
           && p.lessonDate is string && p.createdAt == request.time
           && p.status == 'pending' && p.reply == '' && p.resolvedAt == null;
       }
+      function visitDate(day) {
+        // Gregorian dates including leap years. Stored as YYYY-MM-DD to avoid timezone conversion.
+        return day.matches('^[1-9][0-9]{3}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))$')
+          || day.matches('^([1-9][0-9](0[48]|[2468][048]|[13579][26])|([2468][048]|[13579][26])00)-02-29$');
+      }
       function fromParent(p) {
         return activeFamily() && p.familyKey == sessionKey()
           && familyData().ownerId == uid && p.studentId == familyData().studentId
           && p.week == 0 && p.lessonDate == ''
           && ((p.kind == 'request' && p.body.trim().size() > 0 && p.book == '' && p.loanId == '')
-              || (p.kind == 'borrow' && p.book.trim().size() > 0 && p.loanId == '')
-              || (p.kind == 'return' && p.book.trim().size() > 0 && p.loanId.matches('^[A-Za-z0-9_-]{1,100}$')));
+              || (p.kind == 'borrow' && p.book.trim().size() > 0 && p.loanId == '' && visitDate(p.body)
+                  && p.book in get(/databases/$(database)/documents/academyBorrow/main).data.titles)
+              || (p.kind == 'return' && p.book.trim().size() > 0 && visitDate(p.body)
+                  && p.loanId.matches('^[A-Za-z0-9_-]{1,100}$')));
       }
       function linkedStudent(p) {
         let view = get(/databases/$(database)/documents/familyViews/$(p.familyKey)).data;
@@ -374,7 +399,7 @@ service cloud.firestore {
       allow delete: if academyAuthor(resource.data.ownerId);
     }
     match /academyLibrary/{bookId} {
-      allow get, list: if academyUser() || activeFamily();
+      allow get, list: if academyUser();
       allow create: if academyAuthor(request.resource.data.ownerId)
         && request.resource.data.keys().hasOnly(['id', 'ownerId', 'name', 'type', 'size', 'createdAt', 'chunkCount'])
         && request.resource.data.id == bookId
@@ -385,13 +410,37 @@ service cloud.firestore {
         && request.resource.data.chunkCount is int && request.resource.data.chunkCount >= 1 && request.resource.data.chunkCount <= 14;
       allow delete: if academyAuthor(resource.data.ownerId);
       match /chunks/{chunkId} {
-        allow get: if (academyUser() || activeFamily()) && exists(/databases/$(database)/documents/academyLibrary/$(bookId));
+        allow get: if academyUser() && exists(/databases/$(database)/documents/academyLibrary/$(bookId));
         allow create: if academyUser() && request.resource.data.keys().hasOnly(['index', 'data'])
           && request.resource.data.index is int && request.resource.data.index >= 0 && request.resource.data.index < 14
           && request.resource.data.data is bytes && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 393216
           && academyAuthor(getAfter(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
         allow delete: if academyAuthor(get(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
       }
+    }
+    // Staff share outgoing messages. A teacher must query by their verified
+    // login email. Student and parent records are never part of this feed.
+    match /academyContacts/{itemId} {
+      function contactJob(p) {
+        let key = 'contact_' + itemId;
+        let ref = /databases/$(database)/documents/pushJobs/$(key);
+        let job = getAfter(ref).data;
+        return !exists(ref) && job.kind == 'contact' && job.refId == itemId
+          && job.teacherEmail == p.teacherEmail && job.createdAt == request.time;
+      }
+      function validContact(p) {
+        return p.keys().hasOnly(['id','teacherEmail','body','createdAt'])
+          && p.id == itemId && itemId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
+          && p.teacherEmail is string && p.teacherEmail.size() <= 200 && p.teacherEmail == p.teacherEmail.lower()
+          && p.teacherEmail.matches('^[^@/\\s]+@[^@/\\s]+[.][^@/\\s]+$')
+          && p.body is string && p.body.size() > 0 && p.body.size() <= 1200 && p.body == p.body.trim()
+          && p.createdAt == request.time
+          && exists(/databases/$(database)/documents/teacherAccess/$(p.teacherEmail))
+          && contactJob(p);
+      }
+      allow get, list: if staff() || (member() && resource.data.teacherEmail == request.auth.token.email);
+      allow create: if staff() && validContact(request.resource.data);
+      allow update, delete: if false;
     }
     // Relay accounts are provisioned outside the application. Clients cannot
     // grant, inspect, or remove their own relay authorization.
@@ -443,7 +492,8 @@ service cloud.firestore {
     }
     match /pushJobs/{jobId} {
       function validJob(p) {
-        return p.keys().hasOnly(['ownerId','kind','refId','familyKey','createdAt','status'])
+        return p.keys().hasOnly(['ownerId','kind','refId','familyKey','createdAt','status','teacherEmail'])
+          && (p.kind == 'contact' || !('teacherEmail' in p))
           && p.refId is string && p.refId.matches('^[A-Za-z0-9_-]{1,100}$')
           && p.ownerId is string && p.ownerId.matches('^[A-Za-z0-9_-]{1,128}$')
           && jobId == p.kind + '_' + p.refId && p.createdAt == request.time && p.status == 'pending';
@@ -464,12 +514,19 @@ service cloud.firestore {
                   || (p.kind == 'result' && item.kind in ['request','borrow','return']
                       && item.status in ['done','declined']))));
       }
+      function staffContact(p) {
+        let ref = /databases/$(database)/documents/academyContacts/$(p.refId);
+        let item = getAfter(ref).data;
+        return staff() && p.ownerId == 'staff-shared' && p.familyKey == '' && !exists(ref)
+          && item.id == p.refId && item.createdAt == request.time && item.teacherEmail == p.teacherEmail;
+      }
       function finishing(p) {
         return relay() && p.status in ['pending','done']
-          && !p.diff(resource.data).affectedKeys().hasAny(['ownerId','kind','refId','familyKey','createdAt']);
+          && p.diff(resource.data).affectedKeys().hasOnly(['status','cursor','leaseUntil','attempts','retryDevice']);
       }
       allow create: if validJob(request.resource.data)
-        && ((request.resource.data.kind in ['post','book'] && publishedBy(request.resource.data))
+        && ((request.resource.data.kind == 'contact' && staffContact(request.resource.data))
+            || (request.resource.data.kind in ['post','book'] && publishedBy(request.resource.data))
             || (request.resource.data.kind in ['alert','result','request'] && inboxAuthor(request.resource.data)));
       allow get, list: if relay();
       allow update: if finishing(request.resource.data);

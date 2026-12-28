@@ -1,4 +1,10 @@
-import { buildMessage } from './communication.js';
+import { validDate } from './academy-domain.js';
+import { buildMessage, koreaDate } from './communication.js';
+
+// Older requests can contain a free-text note or an empty body.
+export function messageText({ kind, body }) {
+  return (kind === 'borrow' || kind === 'return') && validDate(body) ? `방문 예정일 · ${body}` : body;
+}
 
 export function classWeek(data, courseId, lessonDate, studentId) {
   const course = data.courses.find((c) => c.id === courseId);
@@ -14,10 +20,11 @@ export function classWeek(data, courseId, lessonDate, studentId) {
 }
 
 export function sampleInbox(now = Date.now()) {
+  const date = koreaDate(now + 86400000);
   const requests = [
     { kind: 'request', body: '다음 수업이 끝난 뒤 글쓰기 과제에 대해 잠깐 상담할 수 있을까요?' },
-    { kind: 'borrow', book: '동물농장', body: '다음 수업 때 빌리고 싶습니다.' },
-    { kind: 'return', book: '별을 헤아리며', loanId: 'sample-loan', body: '수업 시작 전에 반납하겠습니다.' },
+    { kind: 'borrow', book: '동물농장', body: date },
+    { kind: 'return', book: '별을 헤아리며', loanId: 'sample-loan', body: date },
   ];
   return requests.map((item, i) =>
     buildMessage(
@@ -35,8 +42,9 @@ export const typeNames = {
   alert: '수업 알림',
   post: '학원 공지',
   book: '새 교재',
+  contact: '실무자 연락',
 };
-export function entries(messages, posts, books, parent) {
+export function entries(messages, posts, books, parent, contacts = []) {
   const list = messages.map((m) => {
     const alert = m.kind === 'alert',
       result = !alert && m.status !== 'pending';
@@ -49,6 +57,10 @@ export function entries(messages, posts, books, parent) {
       key: (result && parent ? 'result' : alert ? 'alert' : 'request') + '_' + m.id,
     };
   });
+  if (!parent) {
+    for (const row of contacts)
+      list.push({ ...row, kind:'contact', key:'contact_' + row.id, date:row.createdAt, inbound:!row.outgoing });
+  }
   if (!parent)
     for (const [kind, rows] of [
       ['post', posts],
