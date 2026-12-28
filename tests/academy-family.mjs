@@ -163,3 +163,36 @@ test('a sent earlier message survives a newer draft even if the lesson has no ot
   const revoked = familyProjection('teacher', changed.students[0], changed);
   assert.doesNotMatch(JSON.stringify(revoked), /이미 전달한 문구|초안/);
 });
+
+test('parents get one section per lesson, including corrections uploaded later and file-only lessons', () => {
+  const data = setup();
+  const file = data.attachments[0];
+  file.lessonDate = '2026-12-12';
+  data.attachments.push(
+    { ...file, id: 'b', name: '보충.png' },
+    { ...file, id: 'c', name: '두 번째.pdf', lessonDate: '2026-12-19' },
+  );
+  data.records[0].feedbackSentDate = '2026-12-13';
+  data.records[2].priorFeedback = [{ feedback: '지난 메시지', feedbackSent: true }];
+  const profile = familyProjection('teacher', data.students[0], data);
+  const html = ui.portal({ profile, tab: 'feedback' });
+  assert.equal(ui.portal({ profile, tab: 'attachments' }), html);
+  const lessons = [...html.matchAll(/<details class="family-lesson".*?<\/details>/gs)].map(([section]) => section);
+  assert.equal(lessons.length, 3);
+  assert.match(lessons[0], / open>.*2026\.12\.26.*\(토\).*피드백 1건.*지난 메시지/s);
+  assert.match(lessons[1], /2026\.12\.19.*첨삭 1개.*두 번째.pdf/s);
+  assert.match(lessons[2], /2026\.12\.12.*피드백 1건 · 첨삭 2개.*전달한 내용/s);
+  assert.equal(lessons[2].match(/data-action="family-download"/g)?.length, 2);
+  assert.doesNotMatch(lessons[1] + lessons[2], / open>/);
+  assert.doesNotMatch(html, /초안|옆 반|2026\.12\.1[34]/);
+});
+
+test('a draft alone cannot create a parent lesson or affect the lesson counts', () => {
+  const profile = {
+    records: [{ date: '2026-12-12', feedbackSent: false, feedback: '내부 초안' }],
+    attachments: [],
+  };
+  const html = ui.portal({ profile, tab: 'feedback' });
+  assert.doesNotMatch(html, /<details|내부 초안|2026\.12\.12/);
+  assert.match(html, /아직 전달된 피드백이나 첨삭 파일이 없습니다/);
+});

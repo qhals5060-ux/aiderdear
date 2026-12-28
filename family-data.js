@@ -67,7 +67,10 @@ export function familyProjection(ownerId, s, data) {
   }));
   const attachments = data.attachments
     .filter(own)
-    .map(({ id, name, type, size, createdAt }) => ({ id, name, type, size, createdAt }));
+    .map(({ id, name, type, size, createdAt, lessonDate }) => ({
+      id, name, type, size, createdAt,
+      ...(lessonDate ? { lessonDate } : {}),
+    }));
   return {
     ownerId,
     studentId: s.id,

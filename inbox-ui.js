@@ -1,5 +1,6 @@
 import { demoData, exampleStudent } from './academy-demo.js';
 import { forLesson } from './staff-lessons.js';
+import { attachmentDate } from './academy-domain.js';
 import { classWeek, sampleInbox, entries, typeNames, messageText } from './inbox-data.js';
 import { borrowChoices, buildMessage, resolveInbox, checkBookRequest, koreaDate } from './communication.js';
 import { normalizeTitle } from './catalog.js';
@@ -408,8 +409,17 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     const course = get().data.courses.find((c) => c.id === el.dataset.cid);
     const sampleAlert = alert && starter() && s.id === 'sample-student';
     const files = alert && !sampleAlert ? get().data.attachments.filter((a) => a.studentId === s.id) : [];
-    const fileChoices = (day) => files.length ? `<fieldset class="alert-files"><legend>실무자와 공유할 첨삭 · 최대 4개</legend>
-        ${files.map((a) => `<label><input type="checkbox" name="fileIds" value="${esc(a.id)}" ${forLesson(a, day) ? 'checked' : ''}>${esc(a.name)}</label>`).join('')}</fieldset>` : '';
+    function fileChoices(day) {
+      if (!files.length) return '';
+      const current = [], others = [];
+      for (const file of files) (forLesson(file, day) ? current : others).push(file);
+      const choice = (a, checked, prefix = '') =>
+        `<label><input type="checkbox" name="fileIds" value="${esc(a.id)}" ${checked ? 'checked' : ''}>${esc(prefix + a.name)}</label>`;
+      return `<fieldset class="alert-files"><legend>실무자와 공유할 첨삭 · 최대 4개</legend>
+        ${current.map((a, i) => choice(a, i < 4)).join('') || '<p class="alert-hint">이 수업일에 등록한 첨삭이 없습니다.</p>'}
+        ${others.length ? `<details><summary>다른 수업일 첨삭 (${others.length})</summary>${others.map((a) => choice(a, false, attachmentDate(a) + ' · ')).join('')}</details>` : ''}
+        </fieldset>`;
+    }
     const who = alert
       ? `<p class="mail-context">${esc(s.name)} · ${esc(course?.title)} · ${s.parentName ? esc(s.parentName) + ' 보호자님' : '학부모님'}</p><div class="mail-pair"><label>수업 주차<input type="number" name="week" min="1" max="999" value="${Number(el.dataset.week)}" required></label><label>수업일<input name="lessonDate" type="date" value="${esc(el.dataset.date)}" required></label></div>`
       : '';
@@ -447,7 +457,8 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       const day = details.querySelector('[name="lessonDate"]');
       day.addEventListener('change', () => {
         details.querySelector('[name="week"]').value = classWeek(get().data, el.dataset.cid, day.value, s.id);
-        details.querySelector('[data-alert-files]').innerHTML = fileChoices(day.value);
+        const choices = details.querySelector('[data-alert-files]');
+        if (choices) choices.innerHTML = fileChoices(day.value);
       });
     }
   }

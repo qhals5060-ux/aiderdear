@@ -342,7 +342,7 @@ html:has(.family-login, .family-portal) {
 }
 .family-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
   margin: 0 0 15px;
   border-bottom: 1px solid #dce4ef;
@@ -410,6 +410,8 @@ html:has(.family-login, .family-portal) {
 }
 .family-record + .family-record,
 .family-feedback + .family-feedback,
+.family-files + .family-feedback,
+.family-lesson + .family-lesson,
 .family-loan + .family-loan,
 .family-file + .family-file {
   border-top: 1px solid var(--family-rule);
@@ -453,8 +455,63 @@ html:has(.family-login, .family-portal) {
 .family-checks .family-status-good { color: #226f5a; }
 .family-checks .family-status-missing { color: #a73c50; }
 .family-checks .family-status-late { color: #895a1b; }
+.family-lessons {
+  overflow: clip;
+}
+.family-lesson > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  cursor: pointer;
+  min-height: 52px;
+  padding: 12px 18px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--family-navy);
+}
+.family-lesson > summary::-webkit-details-marker {
+  display: none;
+}
+.family-lesson > summary:focus-visible {
+  outline: 2px solid var(--family-blue);
+  outline-offset: -3px;
+}
+.family-lesson > summary span {
+  margin-left: auto;
+  text-align: right;
+  color: var(--family-muted);
+  font-size: 12px;
+  word-break: keep-all;
+}
+.family-lesson > summary svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--family-blue);
+  transform: rotate(90deg);
+}
+.family-lesson[open] > summary,
+.family-lesson > summary:hover {
+  background: #f0f5fc;
+}
+.family-lesson[open] > summary {
+  position: sticky;
+  top: env(safe-area-inset-top, 0);
+  z-index: 1;
+}
+.family-lesson[open] > summary svg {
+  transform: rotate(-90deg);
+}
+.family-feedback h3 {
+  margin: 0 0 7px;
+  color: var(--family-blue);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .family-feedback-body {
-  margin: 11px 0 0;
+  margin: 0;
   color: var(--ink);
   font-size: 14px;
   line-height: 1.85;
@@ -630,6 +687,12 @@ html:has(.family-login, .family-portal) {
     margin-bottom: 12px;
   }
   .family-tab {
+    font-size: 13px;
+  }
+  .family-lesson > summary {
+    gap: 5px;
+    padding: 11px 14px;
+    min-height: 48px;
     font-size: 13px;
   }
   .family-panel-heading {

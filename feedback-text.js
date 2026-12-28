@@ -9,6 +9,13 @@ export const choices = {
     '질문하며 파고듦',
     '경청',
     '지난번보다 성장',
+    '스스로 준비',
+    '친구 의견 존중',
+    '메모하며 참여',
+    '끝까지 도전',
+    '실수 후 다시 시도',
+    '새 환경에 적응',
+    '필요할 때 도움 요청',
   ],
   strengths: {
     공통: [
@@ -19,14 +26,20 @@ export const choices = {
       '다양한 관점',
       '독해력',
       '과제 성실',
+      '배경지식 연결',
+      '스스로 오류 수정',
     ],
-    '토론·발표': ['적절할 때 의견 제시', '논리적으로 풀어냄', '주장·근거 명확', '반론 제시'],
-    글쓰기: ['근거를 찾으려 애씀', '핵심·근거 끌어오는 감각', '끝까지 완성하는 끈기', '글의 짜임', '어휘·표현'],
+    '토론·발표': ['적절할 때 의견 제시', '논리적으로 풀어냄', '주장·근거 명확', '반론 제시', '상대 의견 요약', '사례로 설득'],
+    글쓰기: ['근거를 찾으려 애씀', '핵심·근거 끌어오는 감각', '끝까지 완성하는 끈기', '글의 짜임', '어휘·표현', '글의 마무리', '첨삭 반영'],
+    '어휘·독해': ['문맥으로 낱말 뜻 찾기', '유의어 구분', '숨은 의미 추론', '중심 문장 찾기'],
+    '과제·시험': ['꾸준한 복습', '오답 이유 설명', '시간 안배'],
   },
   improvements: {
-    공통: ['생각 더 깊이', '자신 있게 발언', '집중 유지'],
-    '토론·발표': ['주장과 근거 연결', '말이 꼬임', '정제된 표현', '친구 의견 이어받기'],
-    글쓰기: ['글의 호흡이 급함', '어조가 단정적', '문단 배치·구체 사례', '끝까지 완성', '맞춤법·고쳐쓰기'],
+    공통: ['생각 더 깊이', '자신 있게 발언', '집중 유지', '질문 의도 확인', '배운 내용 정리'],
+    '토론·발표': ['주장과 근거 연결', '말이 꼬임', '정제된 표현', '친구 의견 이어받기', '결론 먼저 말하기', '반론에 답하기'],
+    글쓰기: ['글의 호흡이 급함', '어조가 단정적', '문단 배치·구체 사례', '끝까지 완성', '맞춤법·고쳐쓰기', '지시어 구체화', '문장 호응', '글씨 가독성'],
+    '어휘·독해': ['낯선 어휘 복습', '핵심과 예시 구별', '본문 근거 찾기'],
+    '과제·시험': ['제출 전 점검', '오답 다시 풀기', '시간 배분'],
   },
 };
 
@@ -75,6 +88,41 @@ const attitudeText = {
     '지난번보다 한 걸음 성장한 모습으로 수업에 참여했습니다.',
     '이전 수업에 비해 발전한 모습을 보여주었습니다.',
     '지난 수업에서의 배움을 바탕으로 성장한 모습을 보였습니다.',
+  ],
+  '스스로 준비': [
+    '수업에 필요한 것들을 스스로 챙겨 활동을 준비했습니다.',
+    '수업을 시작하기 전에 필요한 준비를 스스로 마쳤습니다.',
+    '활동에 필요한 것을 직접 살피고 챙기는 모습이 돋보였습니다.',
+  ],
+  '친구 의견 존중': [
+    '자신과 다른 생각도 존중하며 친구들의 이야기를 들었습니다.',
+    '의견이 다른 친구의 말에도 귀를 기울였습니다.',
+    '서로 다른 의견을 존중하는 태도가 인상적이었습니다.',
+  ],
+  '메모하며 참여': [
+    '수업을 들으며 기억해 둘 내용을 따로 메모했습니다.',
+    '중요한 내용을 놓치지 않으려고 메모하며 참여했습니다.',
+    '설명을 들으면서 필요한 부분을 직접 적어 두었습니다.',
+  ],
+  '끝까지 도전': [
+    '쉽게 풀리지 않는 부분도 끝까지 고민했습니다.',
+    '어려운 대목에서도 포기하지 않고 방법을 찾았습니다.',
+    '과정이 쉽지 않아도 끝까지 해 보려는 태도가 돋보였습니다.',
+  ],
+  '실수 후 다시 시도': [
+    '실수한 부분을 짚어 본 뒤 다시 시도했습니다.',
+    '처음에 뜻대로 되지 않아도 다시 도전하는 모습을 보였습니다.',
+    '한 번 틀린 뒤에도 차분히 다시 해 보았습니다.',
+  ],
+  '새 환경에 적응': [
+    '새로운 수업 분위기에 조금씩 익숙해지는 모습을 보였습니다.',
+    '낯선 환경에서도 차근차근 수업의 흐름을 익혀 갔습니다.',
+    '새로운 수업 방식에 적응해 가며 활동에 참여했습니다.',
+  ],
+  '필요할 때 도움 요청': [
+    '혼자 해결하기 어려운 부분이 있을 때 도움을 요청했습니다.',
+    '도움이 필요한 순간에 스스로 손을 내밀어 주었습니다.',
+    '막히는 대목에서 필요한 도움을 구하는 모습이 반가웠습니다.',
   ],
 };
 
@@ -159,6 +207,71 @@ const strengthText = {
     '전하려는 뜻에 어울리는 말과 표현을 사용했습니다.',
     '글에 필요한 어휘를 골라 생각을 표현하는 힘을 보여주었습니다.',
   ],
+  '배경지식 연결': [
+    '이미 알고 있던 내용을 이번에 배운 것과 연결해 설명했습니다.',
+    '새로운 내용을 이해하는 데 배경지식을 잘 활용했습니다.',
+    '전에 배운 내용을 떠올려 이번 수업의 주제와 연결했습니다.',
+  ],
+  '스스로 오류 수정': [
+    '스스로 잘못된 부분을 찾아 고쳤습니다.',
+    '처음의 답을 다시 살피며 오류를 바로잡았습니다.',
+    '자신의 답을 검토하면서 잘못된 점을 직접 수정했습니다.',
+  ],
+  '상대 의견 요약': [
+    '친구가 말한 내용의 요점을 짧고 정확하게 정리했습니다.',
+    '상대방의 의견을 듣고 핵심만 골라 설명했습니다.',
+    '친구의 생각을 자신의 말로 간결하게 옮겼습니다.',
+  ],
+  '사례로 설득': [
+    '알맞은 사례를 들어 자신의 의견에 설득력을 더했습니다.',
+    '듣는 사람이 이해하기 쉬운 예를 들어 설명했습니다.',
+    '주장을 뒷받침할 구체적인 사례를 잘 골랐습니다.',
+  ],
+  '글의 마무리': [
+    '글의 마지막에 전하고 싶은 생각을 또렷하게 담았습니다.',
+    '앞에서 풀어낸 생각을 결론에서 잘 정리했습니다.',
+    '글의 흐름에 어울리는 문장으로 자연스럽게 마무리했습니다.',
+  ],
+  '첨삭 반영': [
+    '첨삭에서 짚어 준 내용을 자신의 글에 잘 반영했습니다.',
+    '첨삭한 부분을 꼼꼼히 살피며 글을 다듬었습니다.',
+    '앞서 함께 살펴본 부분을 고쳐 쓴 글에서 확인할 수 있었습니다.',
+  ],
+  '문맥으로 낱말 뜻 찾기': [
+    '앞뒤 문장을 단서로 낱말의 뜻을 잘 짚어냈습니다.',
+    '문맥에 맞게 낱말의 의미를 해석했습니다.',
+    '주변 문장의 내용을 살펴 낱말이 어떤 뜻으로 쓰였는지 알아냈습니다.',
+  ],
+  '유의어 구분': [
+    '뜻이 비슷한 낱말들의 미묘한 차이를 잘 짚었습니다.',
+    '비슷한 뜻을 가진 단어가 어떻게 다른지 잘 구별했습니다.',
+    '서로 비슷해 보이는 표현의 의미 차이를 정확히 파악했습니다.',
+  ],
+  '숨은 의미 추론': [
+    '글 속 단서를 연결해 직접 드러나지 않은 의미까지 짚어냈습니다.',
+    '글에 제시된 정보를 바탕으로 숨은 뜻을 추론했습니다.',
+    '문장 사이의 관계를 살펴 글에 생략된 내용까지 생각해 냈습니다.',
+  ],
+  '중심 문장 찾기': [
+    '문단에서 중심 생각을 가장 잘 담은 문장을 찾아냈습니다.',
+    '글의 요지를 보여 주는 문장을 정확히 골랐습니다.',
+    '여러 문장 가운데 글쓴이의 생각이 잘 드러나는 대목을 짚었습니다.',
+  ],
+  '꾸준한 복습': [
+    '수업에서 배운 내용을 꾸준히 복습해 왔습니다.',
+    '배운 것을 다시 살피는 습관을 잘 이어 가고 있습니다.',
+    '이전 수업의 내용을 꾸준히 되짚어 보는 점이 좋았습니다.',
+  ],
+  '오답 이유 설명': [
+    '어떤 부분에서 답을 잘못 골랐는지 스스로 설명했습니다.',
+    '문제를 푸는 과정에서 실수한 이유를 정확히 짚었습니다.',
+    '처음에 왜 틀렸는지 자신의 말로 풀어 설명했습니다.',
+  ],
+  '시간 안배': [
+    '주어진 시간을 적절히 나누어 활용했습니다.',
+    '남은 시간을 살피며 풀이 속도를 잘 조절했습니다.',
+    '문제를 푸는 데 필요한 시간을 알맞게 배분했습니다.',
+  ],
 };
 
 const improvementText = {
@@ -222,9 +335,75 @@ const improvementText = {
     '완성한 글을 한 번 더 살피며 맞춤법과 문장을 다듬겠습니다.',
     '다시 읽고 고치는 과정을 통해 글을 더 정확하게 표현하도록 돕겠습니다.',
   ],
+  '질문 의도 확인': [
+    '답하기 전에 질문에서 무엇을 묻는지 먼저 짚어 보겠습니다.',
+    '문제에서 설명해야 할 부분을 찾아 표시하는 연습을 하겠습니다.',
+    '질문의 뜻을 자신의 말로 바꿔 본 뒤 답하도록 돕겠습니다.',
+  ],
+  '배운 내용 정리': [
+    '활동을 마칠 때 배운 내용을 한 문장으로 정리해 보겠습니다.',
+    '수업을 마무리하며 기억할 핵심을 직접 골라 보도록 하겠습니다.',
+    '배운 내용을 짧게 설명해 보는 시간을 갖겠습니다.',
+  ],
+  '결론 먼저 말하기': [
+    '가장 전하고 싶은 생각을 먼저 말하고 이유를 덧붙이도록 돕겠습니다.',
+    '발표 첫 문장에 결론을 담는 연습을 하겠습니다.',
+    '답부터 간단히 전한 뒤 설명을 이어 가도록 지도하겠습니다.',
+  ],
+  '반론에 답하기': [
+    '상대가 의문을 제기한 부분에 맞춰 답하는 연습을 하겠습니다.',
+    '반론의 핵심을 짚고 그에 맞는 근거를 찾아보겠습니다.',
+    '친구의 반론을 듣고 어떤 부분을 더 설명하면 좋을지 함께 살펴보겠습니다.',
+  ],
+  '지시어 구체화': [
+    '‘이것’이나 ‘그것’이 가리키는 대상을 구체적으로 써 보겠습니다.',
+    '글을 처음 읽는 사람도 지시어의 뜻을 알 수 있도록 표현을 다듬겠습니다.',
+    '대상이 모호한 표현을 구체적인 이름으로 바꾸는 연습을 하겠습니다.',
+  ],
+  '문장 호응': [
+    '긴 문장에서도 주어와 서술어가 자연스럽게 이어지는지 살펴보겠습니다.',
+    '문장의 앞뒤가 잘 맞도록 주어와 서술어를 짝지어 보겠습니다.',
+    '문장의 핵심 성분만 남겨 읽어 보며 호응을 점검하겠습니다.',
+  ],
+  '글씨 가독성': [
+    '글자의 크기와 간격을 고르게 맞춰 쓰는 연습을 하겠습니다.',
+    '글을 쓴 뒤 읽기 어려운 글자를 함께 찾아 또박또박 써 보겠습니다.',
+    '비슷하게 보이는 글자를 구별하기 쉽게 쓰도록 돕겠습니다.',
+  ],
+  '낯선 어휘 복습': [
+    '새롭게 배운 낱말을 다른 문장에도 넣어 보며 익히겠습니다.',
+    '낯선 낱말의 뜻을 떠올리고 예문을 만들어 보겠습니다.',
+    '새로 익힌 표현을 다시 써 보면서 의미를 정확히 짚어 보겠습니다.',
+  ],
+  '핵심과 예시 구별': [
+    '문단에서 중심 생각과 이를 설명하는 예시를 구분해 보겠습니다.',
+    '예시가 어떤 생각을 뒷받침하는지 함께 살펴보겠습니다.',
+    '구체적인 사례를 읽고 글쓴이가 전하려는 핵심을 찾도록 돕겠습니다.',
+  ],
+  '본문 근거 찾기': [
+    '답이 되는 이유를 본문에서 찾아 표시하도록 돕겠습니다.',
+    '생각을 뒷받침하는 구절을 글에서 찾는 연습을 하겠습니다.',
+    '선택한 답과 관련된 문장을 찾아 함께 읽어 보겠습니다.',
+  ],
+  '제출 전 점검': [
+    '과제를 제출하기 전에 빠진 부분을 스스로 확인하도록 돕겠습니다.',
+    '제출 전에 문제와 답을 한 번 더 대조하는 습관을 들이겠습니다.',
+    '과제를 마치면 지시 사항을 다시 읽고 확인하도록 지도하겠습니다.',
+  ],
+  '오답 다시 풀기': [
+    '틀린 문제는 해설을 덮고 다시 풀어 보도록 하겠습니다.',
+    '처음에 놓친 부분을 짚고 스스로 다시 답을 찾도록 돕겠습니다.',
+    '오답을 다시 풀면서 풀이 과정이 어떻게 달라졌는지 확인하겠습니다.',
+  ],
+  '시간 배분': [
+    '문제 풀이와 검토에 쓸 시간을 미리 나누어 보겠습니다.',
+    '남은 문제 수와 시간을 살피며 풀이 속도를 조절하도록 돕겠습니다.',
+    '풀이 중간에 진행 상황을 점검하며 시간을 안배하는 연습을 하겠습니다.',
+  ],
 };
 
 const text = (value) => (value == null ? '' : String(value).trim());
+const allowedAttitudes = new Set(choices.attitude);
 const allowedStrengths = new Set(Object.values(choices.strengths).flat());
 const allowedImprovements = new Set(Object.values(choices.improvements).flat());
 const lessonTypes = new Set(['토론', '독해', '글쓰기', '문법', '종합', '통합 수업', '토론·발표', '모의UN']);
@@ -251,9 +430,9 @@ function nameForms(value) {
   };
 }
 
-function selected(values, allowed, max) {
+function selected(values, allowed) {
   if (!Array.isArray(values)) return [];
-  return [...new Set(values.filter((value) => typeof value === 'string' && allowed.has(value)))].slice(0, max);
+  return [...new Set(values.filter((value) => allowed.has(value)))];
 }
 
 function topicObject(value) {
@@ -270,11 +449,15 @@ export const feedbackStyles = Object.freeze({
   detailed: '구체적으로',
 });
 export const feedbackLengths = Object.freeze([250, 400, 600]);
+const allowedStyles = new Set(Object.keys(feedbackStyles));
 export function feedbackPreferences(value) {
-  const style = value?.style;
+  const requested = value?.style;
+  const style = Array.isArray(requested)
+    ? selected(requested, allowedStyles)
+    : allowedStyles.has(requested) ? requested : 'warm';
   const n = Number(value?.targetLength);
   return {
-    style: typeof style === 'string' && Object.hasOwn(feedbackStyles, style) ? style : 'warm',
+    style: style.length ? style : ['warm'],
     targetLength: feedbackLengths.includes(n) ? n : 400,
   };
 }
@@ -284,6 +467,89 @@ function noticeBlock(notices) {
   if (notices?.flare === true) items.push('FLARE 고쳐쓰기');
   if (typeof notices?.other === 'string' && notices.other.trim()) items.push(notices.other.trim());
   return items.length ? '[안내]\n' + [...new Set(items)].map((line) => '- ' + line).join('\n') : '';
+}
+
+function sentence(value) {
+  const content = text(value);
+  return content && !/[.!?。！？]$/.test(content) ? `${content}.` : content;
+}
+
+// Empty fields are distinct from an observed score of zero.
+export function validateQuiz(quizCorrect, quizTotal) {
+  const correct = text(quizCorrect);
+  const total = text(quizTotal);
+  const integer = (value) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value));
+  if (total && (!integer(total) || !Number(total)))
+    throw Error('퀴즈 전체 문항 수는 1 이상의 정수로 입력해 주세요.');
+  if (correct && !integer(correct))
+    throw Error('퀴즈 정답 수는 0 이상의 정수로 입력해 주세요.');
+  if (total && correct && Number(correct) > Number(total))
+    throw Error('퀴즈 정답 수가 전체 문항 수보다 많습니다.');
+}
+
+function quizResult(correct, total) {
+  validateQuiz(correct, total);
+  if (!text(correct)) return '';
+  const scope = text(total) ? `${Number(total)}문제 중 ` : '';
+  return Number(correct) === 0
+    ? `이번 어휘 퀴즈에서 맞힌 문제는 ${scope}0개였습니다.`
+    : `어휘 퀴즈에서는 ${scope}${Number(correct)}문제를 맞혔습니다.`;
+}
+
+function homeworkSentence(raw) {
+  const task = raw.replace(/^(과제|숙제)(를|는)?\s+/, '');
+  const percent = task.match(/^(\d+(?:\.\d+)?)\s*%(?:\s*완료)?$/);
+  if (percent) return `이번 과제의 완료율은 ${percent[1]}%입니다.`;
+  if (/^미\s*제출$/.test(task)) return '이번 과제는 아직 제출하지 않았습니다.';
+  if (/^미\s*완료$/.test(task)) return '이번 과제는 아직 다 마치지 못했습니다.';
+  if (/^(?:안\s*해\s*(?:옴|왔음)|해\s*오지\s*않음)$/.test(task)) return '이번 과제는 해 오지 않았습니다.';
+  if (task === '없음') return '이번에는 별도 과제가 없습니다.';
+  if (/^(?:성실히|성실하게|꼼꼼히|꼼꼼하게|빠짐없이|잘)$/.test(task))
+    return `과제를 ${task} 해 왔습니다.`;
+  if (task === '성실') return '과제를 성실하게 수행했습니다.';
+  if (task === '꼼꼼') return '과제를 꼼꼼히 해 왔습니다.';
+  if (/(?:해\s*(?:옴|왔음))$/.test(task))
+    return `과제를 ${task.replace(/해\s*(?:옴|왔음)$/, '해 왔습니다')}.`;
+  if (/(?:정리|복습|수정|확인)(?:\s*완료)?$/.test(task))
+    return `${task.replace(/\s*완료$/, '')}했습니다.`;
+  const done = task.match(/^(?:(.+?)\s+)?(완료|제출)$/);
+  if (done && !/미$/.test(done[1] || '')) {
+    const verb = done[2] === '제출' ? '제출했습니다' : '마쳤습니다';
+    return `과제를 ${[done[1], verb].filter(Boolean).join(' ')}.`;
+  }
+  return '';
+}
+
+function studyNote(label, value) {
+  const note = text(value);
+  if (!note) return '';
+  const homework = label === '과제';
+  const raw = note.replace(/[.。]$/, '').trim();
+  if (homework) {
+    const clauses = raw.split(/\s*[,，]\s*/).map(homeworkSentence);
+    if (clauses.every(Boolean)) return clauses.join(' ');
+  } else {
+    const points = raw.match(/^(\d+(?:\.\d+)?)\s*점?(?:\s*\/\s*(\d+(?:\.\d+)?)\s*점?)?$/);
+    if (points) return `시험 점수는 ${points[2] ? points[2] + '점 만점에 ' : ''}${points[1]}점입니다.`;
+    if (raw === '미응시') return '이번 시험에는 응시하지 않았습니다.';
+    if (raw === '없음') return '이번에는 별도 시험이 없습니다.';
+    if (raw === '만점') return '이번 시험에서 만점을 받았습니다.';
+  }
+  // Keep a teacher's own sentence intact. Expand familiar shorthand only.
+  if (/(?:다|요)[.!?。！？]?$/.test(note) || /[!?。！？]$/.test(note)) return sentence(note);
+  const polite = raw
+    .replace(/함$/, '했습니다')
+    .replace(/있음$/, '있습니다')
+    .replace(/없음$/, '없습니다')
+    .replace(/했음$/, '했습니다')
+    .replace(/좋음$/, '좋았습니다')
+    .replace(/다 맞음$/, '다 맞혔습니다')
+    .replace(/예정$/, '예정입니다');
+  if (polite !== raw) {
+    const prefix = /^(?:과제|숙제|시험)/.test(raw) ? '' : homework ? '과제는 ' : '시험에서는 ';
+    return `${prefix}${polite}.`;
+  }
+  return `${homework ? '과제 수행' : '시험 결과'} — ${note}`;
 }
 
 // Follow-up suggestions describe possible practice, never unobserved student behaviour.
@@ -350,6 +616,39 @@ const practice = {
     '집중해서 들은 내용 가운데 가장 기억에 남는 부분을 한 문장으로 말해 보는 것부터 시작해도 좋습니다.',
   '흐트러짐 없는 집중':
     '집중해서 살핀 내용을 수업이 끝난 뒤 짧게 정리해 두면 배운 내용을 오래 기억하는 데 도움이 됩니다.',
+  '스스로 준비': '다음 수업 준비물을 직접 적고 챙긴 뒤 확인하면 스스로 준비하는 습관을 이어 가기 좋습니다.',
+  '친구 의견 존중': '서로 다른 의견에서 공통점도 하나 찾아보면 상대의 생각을 한층 깊이 이해할 수 있습니다.',
+  '메모하며 참여': '메모에서 중요한 단어 한두 개를 골라 그날 배운 내용을 떠올려 보는 방법도 좋습니다.',
+  '끝까지 도전': '어려울 때 시도해 본 방법을 한 가지씩 돌아보면 다음 도전의 실마리가 됩니다.',
+  '실수 후 다시 시도': '처음과 두 번째 시도에서 무엇이 달라졌는지 이야기해 보면 실수에서 배울 점을 찾을 수 있습니다.',
+  '새 환경에 적응': '수업에서 익숙해진 활동을 한 가지씩 이야기하며 자신감을 쌓아 가도 좋겠습니다.',
+  '필요할 때 도움 요청': '어디까지 이해했고 어느 부분이 어려운지 나누어 말하면 더 구체적인 도움을 받을 수 있습니다.',
+  '배경지식 연결': '글에서 읽은 내용과 본래 알고 있던 내용을 구분해 보면 새롭게 알게 된 점이 선명해집니다.',
+  '스스로 오류 수정': '고치기 전과 후의 답을 비교하며 무엇이 달라졌는지 한마디로 설명해 보는 것도 좋습니다.',
+  '상대 의견 요약': '상대의 요점을 정리한 뒤 자신의 생각과 나란히 놓아 보면 차이가 더 잘 보입니다.',
+  '사례로 설득': '같은 주장을 뒷받침하는 다른 예도 찾아 두 사례의 공통점을 생각해 보면 좋겠습니다.',
+  '글의 마무리': '마지막 문장만 읽고도 글쓴이의 뜻을 알 수 있는지 점검해 보는 것도 좋은 방법입니다.',
+  '첨삭 반영': '고쳐 쓴 문장 중 마음에 드는 한 문장을 골라 어떤 점이 달라졌는지 생각해 보면 좋겠습니다.',
+  '문맥으로 낱말 뜻 찾기': '문맥에서 짐작한 뜻을 사전의 풀이와 비교해 보면 낱말의 쓰임을 더 정확히 알 수 있습니다.',
+  '유의어 구분': '두 낱말을 바꿔 쓸 수 있는 상황과 그렇지 않은 상황을 하나씩 떠올려 보면 좋습니다.',
+  '숨은 의미 추론': '추론의 단서가 된 문장에 밑줄을 그어 두면 자신의 해석을 설명할 때 도움이 됩니다.',
+  '중심 문장 찾기': '문단마다 고른 중심 문장을 이어 읽으면 글 전체의 흐름을 파악할 수 있습니다.',
+  '꾸준한 복습': '교재를 펴기 전에 기억나는 것을 먼저 말해 보면 더 살펴볼 부분이 분명해집니다.',
+  '오답 이유 설명': '같은 실수를 피하려면 무엇을 먼저 확인할지 한 줄로 적어 두는 것도 좋은 방법입니다.',
+  '시간 안배': '문제마다 걸린 시간을 돌아보면 다음에 시간을 더 들일 부분을 정하기가 한결 쉽습니다.',
+  '질문 의도 확인': '‘이유를 쓰시오’와 ‘결과를 쓰시오’에서 달라진 말에 동그라미를 치면 답의 방향이 보입니다.',
+  '배운 내용 정리': '기억에 남는 낱말 세 개를 골라 짧은 설명으로 연결해 보는 방법도 있습니다.',
+  '결론 먼저 말하기': '“제 생각은 이렇습니다”로 시작해 첫 문장을 완성한 뒤 이유를 한 가지씩 보태면 좋습니다.',
+  '반론에 답하기': '상대의 질문을 먼저 짧게 되짚으면 어떤 근거를 들어 답할지 정하기가 수월합니다.',
+  '지시어 구체화': '앞 문장을 가리고 읽었을 때 ‘그것’이 무엇인지 모호하다면 이름을 직접 적어 보면 좋습니다.',
+  '문장 호응': '긴 문장에서 꾸미는 말을 잠시 빼고 읽으면 어색한 부분을 쉽게 찾을 수 있습니다.',
+  '글씨 가독성': '직접 쓴 글을 잠시 뒤 다시 읽어 보면 어느 글자를 더 분명히 써야 할지 알 수 있습니다.',
+  '낯선 어휘 복습': '새 낱말을 넣어 오늘 있었던 일을 한 문장으로 표현해 보는 것도 좋습니다.',
+  '핵심과 예시 구별': '예시를 잠시 가리고 문단을 읽어 보면 글쓴이의 중심 생각을 찾는 데 도움이 됩니다.',
+  '본문 근거 찾기': '답 옆에 근거가 나오는 문단의 번호를 적어 두면 검토할 때도 편리합니다.',
+  '제출 전 점검': '여러 가지를 묻는 문제에서는 답해야 할 항목마다 표시를 하며 확인해 보세요.',
+  '오답 다시 풀기': '시간을 두고 같은 문제를 다시 풀어 보면 혼자서도 해결할 수 있는지 확인하기 좋습니다.',
+  '시간 배분': '오래 걸리는 문제는 표시해 두었다가 다른 문제를 푼 뒤 돌아오는 방법도 있습니다.',
 };
 const shortPlans = {
   '생각 더 깊이': '생각을 뒷받침할 이유 찾기',
@@ -364,6 +663,19 @@ const shortPlans = {
   '문단 배치·구체 사례': '문단에 어울리는 사례 넣기',
   '끝까지 완성': '글을 끝까지 완성하기',
   '맞춤법·고쳐쓰기': '맞춤법을 살피며 고쳐 쓰기',
+  '질문 의도 확인': '문제에서 묻는 내용 짚기',
+  '배운 내용 정리': '배운 내용을 한 문장으로 정리하기',
+  '결론 먼저 말하기': '결론부터 말하고 이유 덧붙이기',
+  '반론에 답하기': '반론의 요점에 맞춰 답하기',
+  '지시어 구체화': '지시어를 구체적인 이름으로 바꾸기',
+  '문장 호응': '주어와 서술어의 호응 확인하기',
+  '글씨 가독성': '읽기 편하게 또박또박 쓰기',
+  '낯선 어휘 복습': '새 낱말을 예문에 넣어 복습하기',
+  '핵심과 예시 구별': '중심 생각과 예시 구별하기',
+  '본문 근거 찾기': '본문에서 답의 근거 찾기',
+  '제출 전 점검': '제출 전에 빠진 답 확인하기',
+  '오답 다시 풀기': '틀린 문제 다시 풀기',
+  '시간 배분': '풀이와 검토 시간 나누기',
 };
 function expandMessage(parts, additions, goal) {
   const render = () => parts.filter(Boolean).join('\n\n');
@@ -389,7 +701,8 @@ function flowingMessage({
   lesson,
   topic,
   summary,
-  attitude,
+  results,
+  attitudes,
   good,
   next,
   extra,
@@ -426,29 +739,31 @@ function flowingMessage({
         `${forms.possessive}${lesson}의 학습 과정을 함께 살펴보겠습니다.`,
         `${forms.possessive}이번 ${lesson}의 학습 내용을 정리해 전해드립니다.`,
       ];
-  const sentence = (value) => {
-    const content = text(value);
-    return content && !/[.!?。！？]$/.test(content) ? `${content}.` : content;
-  };
   const join = (values) => [...new Set(values.map(text).filter(Boolean))].join(' ');
-  const formal = style === 'formal',
-    brief = style === 'concise',
-    detailed = style === 'detailed';
+  const styles = new Set(Array.isArray(style) ? style : [style]);
+  const formal = styles.has('formal'),
+    brief = styles.has('concise'),
+    detailed = styles.has('detailed'),
+    warm = styles.has('warm');
   const customTopic = subject ? ` ‘${subject}’` : '';
-  const intro = formal
-    ? `${forms.possessive}${lesson}${customTopic}에 관한 ${seed % 2 ? '학습 경과를 안내드립니다.' : '수업 기록을 전해 드립니다.'}`
-    : brief
-      ? `${forms.possessive}${lesson}${customTopic} ${seed % 2 ? '소식입니다.' : '요약입니다.'}`
-      : detailed
-        ? `이번 ${lesson}${customTopic}에서 ${seed % 2 ? '살펴본 내용을 구체적으로 전해 드립니다.' : '어떤 점에 주목했는지 말씀드리겠습니다.'}`
+  const lessonName = `${forms.possessive}${lesson}${customTopic}`;
+  const briefIntro = `${lessonName} ${seed % 2 ? '소식입니다.' : '요약입니다.'}`;
+  const intro = brief
+    ? briefIntro
+    : detailed
+      ? `${lessonName}에서 ${seed % 2 ? '살펴본 내용을 구체적으로 전해 드립니다.' : '어떤 점에 주목했는지 말씀드리겠습니다.'}`
+      : formal
+        ? `${lessonName}에 관한 ${seed % 2 ? '학습 경과를 안내드립니다.' : '기록을 전해 드립니다.'}`
         : openings[seed % openings.length];
+  const facts = join([sentence(summary), ...results]);
   const sections = [
     formal ? greeting.replace('안녕하세요,', '안녕하십니까.') : greeting,
-    join([detailed ? forms.possessive + intro : intro, sentence(summary)]),
+    join([intro, facts]),
   ];
-  const goodSentences = [];
-  if (Object.hasOwn(attitudeText, attitude))
-    goodSentences.push(`${forms.subject} ${pick(attitudeText[attitude], 8, formal ? 1 : detailed ? 2 : 0)}`);
+  const tone = warm ? 0 : formal ? 1 : detailed ? 2 : 0;
+  const goodSentences = attitudes.map((label, i) =>
+    `${i === 0 ? forms.subject + ' ' : ''}${pick(attitudeText[label], 8, tone + i)}`,
+  );
   good.forEach((label, i) => {
     const start =
       i === 0
@@ -457,18 +772,24 @@ function flowingMessage({
           : `${forms.subject} `
         : ['또 ', '', '그리고 '][(seed + i) % 3];
     goodSentences.push(
-      `${brief && goodSentences.length ? '' : start}${pick(strengthText[label], 24, i + (formal ? 1 : detailed ? 2 : 0))}`,
+      `${brief && goodSentences.length ? '' : start}${pick(strengthText[label], 24, i + tone)}`,
     );
   });
-  sections.push(join(goodSentences));
+  // Keep long selections readable, without capping observations or cutting sentences.
+  const paragraphs = (lines) => {
+    const chunks = [];
+    for (let i = 0; i < lines.length; i += 3) chunks.push(join(lines.slice(i, i + 3)));
+    return chunks.join('\n\n');
+  };
+  sections.push(paragraphs(goodSentences));
   const nextSentences = next.map((label, i) => {
     const start =
       i === 0
         ? ['앞으로는 ', '다음 수업에서는 ', '앞으로 '][seed % 3]
         : ['또 ', '', '이와 함께 '][(seed + i) % 3];
-    return `${formal && i === 0 ? '향후 지도 시 ' : start}${pick(improvementText[label], 72, i + (formal ? 1 : detailed ? 2 : 0))}`;
+    return `${formal && i === 0 ? '다음 수업에서는 ' : start}${pick(improvementText[label], 72, i + (detailed ? 2 : tone))}`;
   });
-  sections.push(join(nextSentences));
+  sections.push(paragraphs(nextSentences));
   const custom = text(extra) !== text(summary) ? sentence(extra) : '';
   const notice = noticeBlock(notices);
   if (encourage === true)
@@ -484,19 +805,25 @@ function flowingMessage({
       ),
     );
   if (encourage === true) {
-    if (formal)
+    if (formal && !warm)
       sections[4] = '앞으로도 학습 과정을 세심히 살피겠습니다. 가정에서도 꾸준한 격려를 부탁드립니다.';
-    if (brief) sections[4] = '작은 발전에도 따뜻한 응원 부탁드립니다.';
     if (detailed)
-      sections[4] = '가정에서도 결과와 함께 시도한 방법을 구체적으로 칭찬해 주시면 큰 힘이 되겠습니다.';
+      sections[4] = warm
+        ? '가정에서도 어떤 방법으로 답을 찾았는지 물어봐 주세요. 애쓴 과정을 알아주시는 한마디가 큰 힘이 됩니다.'
+        : '가정에서도 결과와 함께 시도한 방법을 구체적으로 칭찬해 주시면 큰 힘이 되겠습니다.';
+    if (brief) sections[4] = warm ? '작은 시도에도 따뜻한 응원 부탁드립니다.' : '꾸준한 격려 부탁드립니다.';
   }
   sections[5] = notice;
   const needed = () => Array.from(sections.filter(Boolean).join('\n\n') + custom).length;
-  if (next.length && (brief || needed() > targetLength + 18)) {
-    sections[3] = `앞으로는 ${next.map((v) => `‘${shortPlans[v]}’`).join(', ')}를 연습하겠습니다.`;
+  if (next.length && ((brief && !detailed) || needed() > targetLength + 18)) {
+    const plans = [];
+    for (let i = 0; i < next.length; i += 3) {
+      const goals = next.slice(i, i + 3).map((v) => `‘${shortPlans[v]}’`).join(', ');
+      plans.push(`${i === 0 ? '앞으로는 ' : ''}${goals}를 연습하겠습니다.`);
+    }
+    sections[3] = paragraphs(plans);
   }
-  if (needed() > targetLength + 18)
-    sections[1] = join([`${forms.possessive}${lesson}${customTopic} 소식입니다.`, sentence(summary)]);
+  if (needed() > targetLength + 18) sections[1] = join([briefIntro, facts]);
   if (needed() > targetLength + 18 && encourage === true) sections[4] = '따뜻한 격려 부탁드립니다.';
   // Preserve the original observations, manual note, closing and notices.
   // Optional next steps can expand the body before the closing.
@@ -519,15 +846,15 @@ function flowingMessage({
     forStrength();
     forPlan();
   }
-  if (Object.hasOwn(practice, attitude)) add(2, practice[attitude]);
+  for (const attitude of attitudes) add(2, practice[attitude]);
   const pool =
-    style === 'formal'
+    formal && !warm && !detailed
       ? [
           '복습할 때에는 수업에서 다룬 내용을 스스로 요약한 뒤, 그 근거를 찾아 설명하는 순서로 진행해 보시기를 권합니다.',
           '처음부터 완성된 답변을 요구하기보다 생각을 정리할 시간을 충분히 주시면 좋겠습니다.',
           '이후에는 스스로 정리한 내용과 원래의 자료를 대조하여 빠진 부분을 확인하는 방법이 효과적입니다.',
         ]
-      : brief
+      : brief && !detailed
         ? [
             '복습은 짧게 시작해도 좋습니다. 오늘 배운 내용을 한 문장으로 말해 보는 방법을 권합니다.',
             '생각을 뒷받침할 예를 하나 골라 봅니다. 예를 고른 이유는 한두 문장으로 충분합니다.',
@@ -547,7 +874,8 @@ function flowingMessage({
   if (
     good.length ||
     next.length ||
-    Object.hasOwn(attitudeText, attitude) ||
+    attitudes.length ||
+    results.length ||
     subject ||
     text(summary) ||
     custom
@@ -577,6 +905,10 @@ export function makeFeedback({
   topic = '',
   lessonType = '',
   summary = '',
+  quizCorrect = '',
+  quizTotal = '',
+  homework = '',
+  exam = '',
   attitude = '',
   strengths = [],
   improvements = [],
@@ -611,8 +943,14 @@ export function makeFeedback({
   ];
   const pick = (sentences, divisor, offset = 0) =>
     sentences[(Math.floor(seed / divisor) + (format === 'message' ? seed : 0) + offset) % sentences.length];
-  const good = selected(strengths, allowedStrengths, 2);
-  const next = selected(improvements, allowedImprovements, 3);
+  const attitudes = selected(Array.isArray(attitude) ? attitude : [attitude], allowedAttitudes);
+  const good = selected(strengths, allowedStrengths);
+  const next = selected(improvements, allowedImprovements);
+  const results = [
+    quizResult(quizCorrect, quizTotal),
+    studyNote('과제', homework),
+    studyNote('시험', exam),
+  ].filter(Boolean);
   if (format === 'message')
     return flowingMessage({
       ...feedbackPreferences({ style, targetLength }),
@@ -623,7 +961,8 @@ export function makeFeedback({
       lesson,
       topic,
       summary,
-      attitude,
+      results,
+      attitudes,
       good,
       next,
       extra,
@@ -639,7 +978,9 @@ export function makeFeedback({
 
   if (text(topic)) append(`수업 주제: ${text(topic)}`);
   append(summary);
-  if (Object.hasOwn(attitudeText, attitude)) append(`${forms.subject} ${pick(attitudeText[attitude], 8)}`);
+  append(results.join(' '));
+  if (attitudes.length)
+    append(`${forms.subject} ${attitudes.map((label, i) => pick(attitudeText[label], 8, i)).join(' ')}`);
 
   if (good.length)
     append(`좋았던 점\n${good.map((label, i) => `• ${pick(strengthText[label], 24, i)}`).join('\n')}`);

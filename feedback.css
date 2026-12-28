@@ -123,9 +123,6 @@
   min-height: 44px;
   line-height: 1.7;
 }
-.feedback-dialog .feedback-wide {
-  grid-column: span 3;
-}
 .feedback-dialog .feedback-full {
   grid-column: 1/-1;
 }
@@ -136,6 +133,49 @@
   min-height: 40px;
   padding-block: 8px;
 }
+.feedback-dialog .feedback-warning {
+  color: #a54142;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.feedback-dialog input[aria-invalid=true] {border-color:#ae4148}
+.feedback-dialog .feedback-results {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.feedback-dialog .feedback-score {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.feedback-dialog .feedback-score input {padding-right:57px}
+.feedback-dialog .feedback-score [data-quiz-denominator] {
+  position: absolute;
+  right: 11px;
+  color: var(--muted);
+  font-weight: 500;
+  pointer-events: none;
+}
+.feedback-dialog .feedback-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--rule);
+  padding: 12px 0;
+  gap: 8px;
+  color: #506885;
+  font-size: 12px;
+}
+.feedback-dialog .feedback-filter input[type=search] {
+  width: min(53%, 190px);
+  padding: 5px 9px;
+  min-height: 33px;
+}
+.feedback-dialog .feedback-group-count {color:var(--blue)}
+.feedback-dialog .feedback-no-tags {font-size:13px;color:var(--muted);padding-block:0 14px}
 .feedback-dialog .feedback-notices {
   display: flex;
   align-items: center;
@@ -515,11 +555,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px 10px;
   }
-  .feedback-dialog .feedback-wide,
-  .feedback-dialog .feedback-full,
-  .feedback-dialog .feedback-type {
+  .feedback-dialog .feedback-full {
     grid-column: 1/-1;
   }
+  .feedback-dialog .feedback-styles {
+    display:grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 0 6px;
+  }
+  .feedback-dialog .feedback-styles strong {grid-column: 1/-1}
+  .feedback-dialog .feedback-results {grid-template-columns:repeat(2,minmax(0,1fr))}
   .feedback-dialog .feedback-section-title > span {
     display: none;
   }
@@ -547,6 +592,8 @@
     min-width: 0;
     padding: 8px;
   }
+  .feedback-dialog .feedback-score input {padding-right:50px}
+  .feedback-dialog .feedback-score [data-quiz-denominator] {right:6px}
   .feedback-dialog .feedback-card > summary {
     padding: 13px;
   }

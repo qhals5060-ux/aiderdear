@@ -165,7 +165,7 @@ test('student detail explains blocking links and attachments and never offers de
   const views = makeRecords({
     data: () => data, dateKey: () => '2026-12-01', course: () => data.courses[0], esc: String,
     header: (_, controls) => controls, btn: (title, action, cls, attrs) => `${action} ${attrs} ${title}`,
-    empty: () => '', student: () => student,
+    empty: () => '', student: () => student, icon: () => '',
   });
   const render = (row = student) => views.studentDetail(row, { studentTab: 'feedback' });
   assert.match(render(), /starter-delete data-id="sample-student" 예시 학생 삭제/);

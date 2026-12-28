@@ -1,4 +1,4 @@
-import { feedbackItems, validDate } from './academy-domain.js';
+import { attachmentDate, feedbackItems, validDate } from './academy-domain.js';
 
 export function lessonForStaff(data, user, message, input) {
   const { id, ownerId, studentId, kind, week, lessonDate } = message;
@@ -47,8 +47,5 @@ export function publishLesson(batch, ctx, ref, message, lesson) {
 }
 
 export function forLesson(file, day) {
-  if (!validDate(day)) return false;
-  const date = file.name.match(/^(?:(\d{4})[-._ ]?)?(\d{2})[-._ ]?(\d{2})(?=[_ .-])/);
-  if (date) return (date[1] || file.createdAt.slice(0,4)) + '-' + date[2] + '-' + date[3] === day;
-  return file.createdAt.slice(0,10) === day;
+  return validDate(day) && attachmentDate(file) === day;
 }

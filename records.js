@@ -1,3 +1,4 @@
+import { lessonGroups } from './lesson-groups.js';
 import { feedbackItems } from './academy-domain.js';
 import { exampleStudent, starterBlock, starterRemoval, unusedExampleCourse } from './academy-demo.js';
 
@@ -93,7 +94,8 @@ export function makeRecords(ctx) {
       .records.filter((r) => r.studentId === s.id)
       .sort((a, b) => b.date.localeCompare(a.date));
     const parent = [s.parentName, s.parentPhone].filter(Boolean).map(esc).join(' · ');
-    const tabs = { learning: '학습', feedback: '피드백', attachments: '첨삭', loans: '도서' };
+    if (studentTab === 'attachments') studentTab = 'feedback';
+    const tabs = { learning: '학습', feedback: '피드백 · 첨삭', loans: '도서' };
     const titleMeta = s.grade ? `<span class="student-grade">${esc(s.grade)}</span>` : '';
     const example = exampleStudent(s);
     const blocked = example && starterBlock(data(), s);
@@ -129,8 +131,7 @@ export function makeRecords(ctx) {
   }
   function studentPanel(s, cid, studentTab, recordDate, rows) {
     const records = rows || data().records.filter((r)=>r.studentId === s.id).sort((a,b)=>b.date.localeCompare(a.date));
-    if (studentTab === 'feedback') return feedbackView(s, records);
-    if (studentTab === 'attachments') return attachmentView(s);
+    if (studentTab === 'feedback' || studentTab === 'attachments') return lessonView(s, cid, records, recordDate);
     if (studentTab === 'loans') return loanView(s);
     return learningView(s, cid, recordDate, records);
   }
@@ -152,11 +153,11 @@ export function makeRecords(ctx) {
       `<section class="panel"><div class="panel-header"><h2>학습 체크</h2><div class="record-filters">${courseFilter}${dateInput(recordDate)}</div></div><div class="panel-body">${cid ? `<div class="check-grid">${selectors}<label class="check-card"><span>시험 점수 · 메모</span><input type="text" maxlength="100" data-score-student="${esc(s.id)}" data-score-course="${esc(cid)}" value="${esc(r.examScore || '')}" placeholder="예: 85 / 100" aria-label="시험 점수"></label></div>` : empty('학생 편집에서 수강 강좌를 선택해 주세요.')}</div></section>` +
       `<section class="panel record-history"><div class="panel-header"><h2>최근 기록 ${count(Math.min(records.length, 40), '건')}</h2></div>${
         records.length
-          ? `<div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">수업일</th><th scope="col">강좌</th><th scope="col">출석</th><th scope="col">과제</th><th scope="col">시험</th><th scope="col">점수</th></tr></thead><tbody>${records
+          ? `<div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">수업일</th><th scope="col">강좌</th><th scope="col">출석</th><th scope="col">과제</th><th scope="col">시험</th><th scope="col">점수</th><th scope="col">수업 기록</th></tr></thead><tbody>${records
               .slice(0, 40)
               .map(
                 (row) =>
-                  `<tr><td>${esc(row.date)}</td><td>${esc(course(row.courseId)?.title || '—')}</td><td>${esc(attendanceLabels[row.attendance] || '미확인')}</td><td>${esc(taskLabels[row.homework] || '미확인')}</td><td>${esc(taskLabels[row.exam] || '미확인')}</td><td>${esc(row.examScore || '—')}</td></tr>`,
+                  `<tr><td>${esc(row.date)}</td><td>${esc(course(row.courseId)?.title || '—')}</td><td>${esc(attendanceLabels[row.attendance] || '미확인')}</td><td>${esc(taskLabels[row.homework] || '미확인')}</td><td>${esc(taskLabels[row.exam] || '미확인')}</td><td>${esc(row.examScore || '—')}</td><td>${btn('피드백 · 첨삭', 'lesson-day', 'secondary small', attrs(row.date) + ` data-course="${esc(row.courseId)}"`)}</td></tr>`,
               )
               .join('')}</tbody></table></div>`
           : empty('학습 기록이 없습니다.')
@@ -164,17 +165,94 @@ export function makeRecords(ctx) {
     );
   }
 
-  function feedbackView(s, records) {
-    const list = feedbackItems(records);
-    const fullDate = (value) => String(value || '').replaceAll('-', '.');
-    return `<section class="panel"><div class="panel-header"><h2>학부모 피드백 ${count(list.length)}</h2>${'<div class="header-actions">' + btn('직접 작성', 'feedback-new', 'secondary', attrs(s.id)) + btn('피드백 자동 완성', 'compose-feedback', 'primary', attrs(s.id)) + '</div>'}</div>${list.length ? `<div class="feedback-list">${list.map((r) => `<article class="feedback-item"><div class="post-meta"><span class="feedback-course-date">수업일 <time datetime="${esc(r.date)}">${esc(fullDate(r.date))}</time></span><span>${esc(course(r.courseId)?.title || '')}</span><span class="badge ${r.feedbackSent ? 'green' : 'amber'}">${r.feedbackSent ? '전달 완료' : '전달 전'}</span></div><p class="feedback-content">${esc(r.feedback)}</p><div class="post-actions">${btn('내용 복사', 'feedback-copy', 'secondary small', attrs(r.id))}${btn('수정', 'feedback-edit', 'ghost small', attrs(r.id))}${btn(r.feedbackSent ? '전달 취소' : '전달 완료', 'feedback-sent', 'ghost small', attrs(r.id))}</div></article>`).join('')}</div>` : empty('작성한 피드백이 없습니다.')}</section>`;
+  function lessonView(s, cid, records, day) {
+    const files = data().attachments.filter((file) => file.studentId === s.id);
+    const groups = lessonGroups(records, files);
+    const dates = [...new Set([day, ...records.map((r) => r.date), ...groups.map((g) => g.date)])].sort().reverse();
+    const byDate = new Map(groups.map((group) => [group.date, group]));
+    const current = byDate.get(day);
+    const index = dates.indexOf(day);
+    const label = (date) => date.replaceAll('-', '.') + ' (' + '일월화수목금토'[new Date(date + 'T12:00:00').getDay()] + ')';
+    const total = (date) => {
+      const group = byDate.get(date);
+      return `피드백 ${group?.feedback.length || 0} · 첨삭 ${group?.files.length || 0}`;
+    };
+    const days = dates.map((date) => `<button type="button" data-action="lesson-day" ${attrs(date)}
+        ${date === day ? 'aria-current="date"' : ''}>
+        <strong>${esc(label(date))}</strong><small>${total(date)}</small></button>`).join('');
+    const step = (date, direction, text) =>
+      btn(icon(direction), 'lesson-day', 'secondary small', `aria-label="${text}" ${date ? attrs(date) : 'disabled'}`);
+    const options = dates.map((date) =>
+      `<option value="${esc(date)}" ${date === day ? 'selected' : ''}>${esc(label(date))} · ${total(date)}</option>`,
+    ).join('');
+    const controls = `<div class="lesson-picker">
+      <div class="lesson-selector-head"><h2>수업일</h2>
+        ${btn(icon('calendar') + '날짜 선택', 'lesson-pick', 'secondary small')}</div>
+      <div class="lesson-days" role="group" aria-label="수업일 목록">${days}</div>
+      <div class="lesson-jump">
+        ${step(dates[index+1], 'prev', '이전 수업')}
+        <select id="lesson-select" aria-label="수업일 목록">${options}</select>
+        ${step(dates[index-1], 'next', '다음 수업')}
+      </div></div>`;
+    const alert = s.courseIds.includes(cid) ? ctx.weekButton?.(s, cid, day) || '' : '';
+    const subject = s.courseIds.length > 1
+      ? `<select id="record-course" aria-label="피드백 작성 및 알림 강좌">${s.courseIds.map((id) =>
+        `<option value="${esc(id)}" ${id === cid ? 'selected' : ''}>${esc(course(id)?.title || '강좌')}</option>`
+      ).join('')}</select>`
+      : `<span class="lesson-subject">${esc(course(cid)?.title || '수업 기록')}</span>`;
+    return `<section class="lesson-browser panel" aria-label="수업일별 피드백과 첨삭">
+      ${controls}
+      <div class="lesson-content">
+        <div class="lesson-heading"><h2 aria-live="polite"><time datetime="${esc(day)}">${esc(label(day))}</time></h2>${subject}${alert}</div>
+        ${attachmentView(s, current?.files || [], day)}
+        ${feedbackView(s, current?.feedback || [])}
+      </div></section>`;
   }
 
-  function attachmentView(s) {
-    const list = data()
-      .attachments.filter((a) => a.studentId === s.id)
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-    return `<section class="panel"><div class="panel-header"><h2>첨삭 파일 ${count(list.length)}</h2><div class="record-controls"><span class="item-meta">PDF · PNG · JPG / 최대 5MB</span><label class="btn primary" for="attachment-input">+ 파일 추가</label><input type="file" id="attachment-input" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden></div></div>${list.length ? `<div class="table-scroll"><table class="data-table item-table record-files"><thead><tr><th scope="col">파일</th><th scope="col">등록일</th><th scope="col">크기</th><th scope="col">관리</th></tr></thead><tbody>${list.map((a) => `<tr><td><button type="button" class="file-name" data-action="attachment-open" ${attrs(a.id)}>${icon('file')}<span>${esc(a.name)}</span></button></td><td>${esc(a.createdAt?.slice(0, 10) || '—')}</td><td>${fileSize(a.size)}</td><td><div class="post-actions">${btn('열기', 'attachment-open', 'secondary small', attrs(a.id))}${btn('삭제', 'attachment-delete', 'ghost small', attrs(a.id))}</div></td></tr>`).join('')}</tbody></table></div>` : empty('등록된 첨삭 파일이 없습니다.')}</section>`;
+  function feedbackView(s, list) {
+    const items = list.map((r) => `<article class="feedback-item">
+      <div class="lesson-message-bar">
+        <div class="post-meta"><strong>${esc(course(r.courseId)?.title || '강좌')}</strong>
+          <span class="badge ${r.feedbackSent ? 'green' : 'amber'}">${r.feedbackSent ? '전달 완료' : '전달 전'}</span>
+        </div>
+        <div class="post-actions">
+          ${btn('내용 복사', 'feedback-copy', 'secondary small', attrs(r.id))}
+          ${btn('수정', 'feedback-edit', 'ghost small', attrs(r.id))}
+          ${btn(r.feedbackSent ? '전달 취소' : '전달 완료', 'feedback-sent', 'ghost small', attrs(r.id))}
+        </div>
+      </div>
+      <p class="feedback-content">${esc(r.feedback)}</p></article>`).join('');
+    return `<section class="lesson-feedback">
+      <div class="lesson-actions"><h2>피드백 ${count(list.length)}</h2>
+        <div class="header-actions">
+          ${btn('직접 작성', 'feedback-new', 'secondary small', attrs(s.id))}
+          ${btn('자동 완성', 'compose-feedback', 'primary small', attrs(s.id) + ' aria-label="피드백 자동 완성"')}
+        </div>
+      </div>
+      ${items || '<p class="lesson-blank">이 수업일에 작성한 피드백이 없습니다.</p>'}
+    </section>`;
+  }
+
+  function attachmentView(s, list, day) {
+    const items = list.map((a) => `<div class="lesson-file">
+      <button type="button" class="file-name" data-action="attachment-open" aria-label="${esc(a.name)} 내려받기" ${attrs(a.id)}>
+        ${icon('file')}<span>${esc(a.name)}</span><small>${fileSize(a.size)}</small>
+      </button>
+      <div class="post-actions">
+        ${btn('수업일 변경', 'attachment-date', 'ghost small', attrs(a.id))}
+        ${btn('삭제', 'attachment-delete', 'ghost small', attrs(a.id))}
+      </div>
+    </div>`).join('');
+    return `<section class="lesson-attachments">
+      <div class="lesson-actions"><h2>첨삭 ${count(list.length)}</h2>
+        <div class="header-actions">
+          <span class="item-meta">PDF · PNG · JPG / 최대 5MB</span>
+          ${btn(icon('plus') + '파일 추가', 'attachment-add', 'secondary small')}
+          <input type="file" id="attachment-input" data-student="${esc(s.id)}" data-date="${esc(day)}" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden>
+        </div>
+      </div>
+      ${items || '<p class="lesson-blank">이 수업일에 등록한 첨삭이 없습니다.</p>'}
+    </section>`;
   }
 
   function loanView(s) {

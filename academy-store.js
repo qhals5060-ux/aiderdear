@@ -385,7 +385,9 @@ async function startSchool(user) {
   const allowed = await firebase.getDocFromServer(firebase.doc(cloud,'teacherAccess',user.email));
   assertSession(token);
   if (!allowed.exists()) throw Error('등록된 강사 이메일만 사용할 수 있습니다.');
-  return readCloud(user);
+  const registeredName = allowed.get('name');
+  const name = typeof registeredName === 'string' ? registeredName.trim() : '';
+  return readCloud(user, name || user.displayName?.trim() || '강사');
 }
 async function rejectLogin(err, uid) {
   if (uid && auth.currentUser && auth.currentUser.uid !== uid) return;
@@ -614,13 +616,13 @@ function resolveMessage(id, decision) {
     return result.updated;
   });
 }
-async function readCloud(user) {
+async function readCloud(user, name) {
   const token = ++generation;
   loaded = false;
   set({
     status: 'loading',
     mode: 'cloud',
-    user: { uid: user.uid, email: user.email, name: user.displayName || '강사' },
+    user: { uid: user.uid, email: user.email, name },
     error: '',
     data: createInitialData(),
   });
@@ -666,9 +668,11 @@ async function writeCloud(data, fileChanges = [], token) {
         transaction.delete(fileRef(owner, change.id));
         for (let i = 0; i < change.chunkCount; i++) transaction.delete(chunkRef(owner, change.id, i));
       } else {
-        transaction.set(fileRef(owner, change.metadata.id), {
-          ...change.metadata,
-          chunkCount: change.chunks.length,
+        // The mutable lesson date lives on the workspace attachment. File
+        // documents have a separate, fixed schema for download permissions.
+        const { id, studentId, name, type, size, createdAt } = change.metadata;
+        transaction.set(fileRef(owner, id), {
+          id, studentId, name, type, size, createdAt, chunkCount: change.chunks.length,
         });
         change.chunks.forEach((chunk, index) =>
           transaction.set(chunkRef(owner, change.metadata.id, index), {
@@ -1011,7 +1015,7 @@ export const store = {
       return commit(next);
     });
   },
-  attach(file, studentId) {
+  attach(file, studentId, lessonDate) {
     const token = generation;
     return serialize(async () => {
       const type = attachmentType(file),
@@ -1021,6 +1025,7 @@ export const store = {
       const metadata = {
         id: uid(),
         studentId,
+        ...(lessonDate !== undefined ? { lessonDate } : {}),
         name: file.name,
         type,
         size: file.size,

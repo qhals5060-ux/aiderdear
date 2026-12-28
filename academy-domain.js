@@ -41,6 +41,27 @@ export function validDate(value) {
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
+// Legacy corrections used the lesson day in the filename. Resolve them without
+// changing the original file, timestamp, or existing family snapshots.
+export function attachmentDate(file) {
+  if (validDate(file?.lessonDate)) return file.lessonDate;
+  const created = typeof file?.createdAt === 'string' ? file.createdAt : '';
+  const stamp = Date.parse(created);
+  const uploaded = Number.isFinite(stamp) && validDate(created.slice(0, 10))
+    ? new Date(stamp + 9 * 3600000).toISOString().slice(0, 10)
+    : '';
+  const prefix = String(file?.name || '').match(/^(?:(\d{4})[-._ ]?)?(\d{2})[-._ ]?(\d{2})(?=[_ .-]|$)/);
+  if (!prefix) return uploaded;
+  let [, year, month, day] = prefix;
+  if (!year) {
+    if (!uploaded) return '';
+    // A December lesson may be uploaded in January and vice versa.
+    const gap = Number(month) - Number(uploaded.slice(5, 7));
+    year = String(Number(uploaded.slice(0, 4)) + (gap > 6 ? -1 : gap < -6 ? 1 : 0));
+  }
+  const candidate = `${year}-${month}-${day}`;
+  return validDate(candidate) ? candidate : uploaded;
+}
 function date(value, label, required = false) {
   if ((value || required) && !validDate(value)) fail(`${label}을(를) 확인해 주세요.`);
 }
@@ -221,6 +242,7 @@ export function validateData(input) {
   let bytes = 0;
   for (const row of data.attachments) {
     timestamp(row.createdAt);
+    if (row.lessonDate !== undefined) date(row.lessonDate, '첨삭 수업일', true);
     student(row.studentId);
     text(row.name, '파일 이름', 300, true);
     option(row.type, ['application/pdf', 'image/png', 'image/jpeg'], '파일 형식');

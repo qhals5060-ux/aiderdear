@@ -3,7 +3,8 @@ import { makeCatalog } from './catalog.js';
 import { makeLessonView } from './lesson-view.js';
 import { catalogSnapshot, outstanding, replaceBooks } from './shared-data.js';
 import { inboxUI } from './inbox-ui.js';
-import { endOfClass, feedbackTarget } from './academy-domain.js';
+import { attachmentDate, endOfClass, feedbackTarget, validDate } from './academy-domain.js';
+import { lessonGroups } from './lesson-groups.js';
 import { familyViews } from './family.js';
 import { normalizeMobile, newFamilyCode, familyKey } from './family-data.js';
 import { makeRecords } from './records.js';
@@ -438,7 +439,7 @@ window.addEventListener('scroll', () => {
 }, {passive:true});
 window.addEventListener('resize', resetFloor);
 function routeFromHash() {
-  const [page, id, tab, cid] = location.hash.slice(1).split('/');
+  const [page, id, tab, cid, day] = location.hash.slice(1).split('/');
   if (snapshot.mode === 'none' && ['parent', 'teacher', 'staff'].includes(page)) loginRole = page;
   if (page === 'install') openInstaller();
   else if (installer.open) installer.close();
@@ -447,7 +448,8 @@ function routeFromHash() {
   route = Object.hasOwn(pages, page) ? page : 'schedule';
   chosenCourse = route === 'courses' ? id || '' : route === 'students' ? cid || '' : '';
   chosenStudent = route === 'students' ? id || '' : '';
-  studentTab = ['feedback', 'loans', 'attachments'].includes(tab) ? tab : 'learning';
+  studentTab = tab === 'attachments' ? 'feedback' : ['feedback', 'loans'].includes(tab) ? tab : 'learning';
+  if (chosenStudent) setStudentDay(tab, day);
   if (previous !== route) resetFloor();
   else if (['courses','notices'].includes(route)) steadyPanel();
   if (previous !== 'students' || route !== 'students') search = '';
@@ -455,7 +457,10 @@ function routeFromHash() {
   render();
   if (route === 'notices' && (previous !== route || (previousKind === 'library') !== (postKind === 'library')))
     refreshBoard();
-  if (previous !== route) window.scrollTo(0, 0);
+  if (previous !== route) {
+    window.scrollTo(0, 0);
+    if (chosenStudent) revealStudent();
+  }
 }
 window.addEventListener('hashchange', routeFromHash);
 function render() {
@@ -544,6 +549,7 @@ function render() {
           (snapshot.user?.staffManager ? btn('실무자 입력어 변경','staff-code','secondary') : '') }),
   };
   const rosterTop = $('.student-roster .table-scroll')?.scrollTop || 0;
+  const daysTop = $('.lesson-days')?.scrollTop || 0;
   const openSections = [...document.querySelectorAll('#student-pane details[open]')].map(n=>n.className);
   $('#main').innerHTML =
     (snapshot.error ? `<div class="callout error" role="alert">${esc(snapshot.error)}</div>` : '') +
@@ -552,6 +558,7 @@ function render() {
   const rosterScroll = $('.student-roster .table-scroll');
   if (rosterScroll) {
     rosterScroll.scrollTop = rosterTop;
+    positionLessonList(daysTop);
     document.querySelectorAll('#student-pane details').forEach(n=>{n.open=openSections.includes(n.className);});
   }
   if (snapshot.status === 'saving')
@@ -701,12 +708,12 @@ function renderCourses() {
          ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>학생</th><th>출석</th><th>과제</th><th>시험</th><th>학습 기록</th></tr></thead><tbody>${roster
              .map((s) => {
                const r = recordFor(s.id, current.id) || {};
-               const link = (tab) => `#students/${s.id}/${tab}/${current.id}`;
+               const link = (tab) => `#students/${s.id}/${tab}/${current.id}/${recordDate}`;
                return `<tr><td><div class="mail-roster-user"><a class="student-cell" href="${link('learning')}"><span class="avatar">${esc(s.name[0])}</span><span><strong>${esc(s.name)}</strong>${s.grade ? `<small>${esc(s.grade)}</small>` : ''}</span></a>${mail.weekButton(s, current.id, recordDate)}</div></td>
         <td>${recordSelect(s.id, current.id, 'attendance', r.attendance || 'unmarked', attendanceLabels)}</td>
         <td>${recordSelect(s.id, current.id, 'homework', r.homework || 'unmarked', taskLabels)}</td>
         <td>${recordSelect(s.id, current.id, 'exam', r.exam || 'unmarked', taskLabels)}</td>
-        <td><div class="quick-links"><a href="${link('feedback')}">피드백</a><a href="${link('attachments')}">첨삭</a><a href="${link('loans')}">도서</a></div></td></tr>`;
+        <td><div class="quick-links"><a href="${link('feedback')}">피드백 · 첨삭</a><a href="${link('loans')}">도서</a></div></td></tr>`;
              })
              .join('')}</tbody></table></div>`
          : empty(search ? '검색 결과가 없습니다.' : '등록된 학생이 없습니다.')
@@ -745,19 +752,52 @@ const records = makeRecords({
   taskLabels,
   header,
 });
+// A roster shortcut opens the newest relevant day. An explicit day chosen
+// in the register, history or class always wins over the shortcut default.
+function setStudentDay(tab, date, fallback = dateKey()) {
+  const s = student(chosenStudent);
+  if (!s) return;
+  if (!s.courseIds.includes(chosenCourse)) chosenCourse = s.courseIds[0] || '';
+  const rows = data().records.filter((r) => r.studentId === s.id);
+  if (!validDate(date) && (tab === 'feedback' || tab === 'attachments')) {
+    const groups = lessonGroups(rows, data().attachments.filter((a) => a.studentId === s.id));
+    const preferred = tab === 'attachments'
+      ? groups.find((g) => g.files.length)
+      : groups.find((g) => g.feedback.some((message) => !message.feedbackSent)) ||
+        groups.find((g) => g.feedback.length);
+    date = preferred?.date || groups[0]?.date;
+  }
+  recordDate = validDate(date) ? date : fallback;
+  const lessons = rows.filter((r) => r.date === recordDate && s.courseIds.includes(r.courseId));
+  if (lessons.length && !lessons.some((r) => r.courseId === chosenCourse)) chosenCourse = lessons[0].courseId;
+}
+function updateStudentHash() {
+  const path = [chosenStudent, studentTab, chosenCourse, recordDate].map(encodeURIComponent).join('/');
+  history.replaceState(null, '', chosenStudent ? '#students/' + path : '#students');
+}
+function positionLessonList(scrollTop = 0) {
+  const list = $('.lesson-days'), selected = list?.querySelector('[aria-current="date"]');
+  if (!selected || !list.clientHeight) return;
+  list.scrollTop = scrollTop;
+  const offset = selected.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  if (offset < 0) list.scrollTop += offset;
+  else if (offset + selected.offsetHeight > list.clientHeight)
+    list.scrollTop += offset + selected.offsetHeight - list.clientHeight;
+}
 function showStudent(id, tab='learning', { date, cid, link=false }={}) {
   const pane = $('#student-pane'), s = student(id);
   if (!pane || (id && !s)) return;
   chosenStudent = id;
-  studentTab = tab;
+  studentTab = tab === 'attachments' ? 'feedback' : tab;
   chosenCourse = cid || s?.courseIds[0] || '';
-  if (date) recordDate = date;
-  history.replaceState(null,'', id ? `#students/${encodeURIComponent(id)}/${tab}/${encodeURIComponent(chosenCourse)}` : '#students');
+  if (s) setStudentDay(tab, '', date || dateKey());
+  updateStudentHash();
   document.querySelectorAll('[data-roster-id]').forEach((tr) =>
     tr.classList.toggle('selected-row',tr.dataset.rosterId === id));
   if (!s) { pane.replaceChildren(); return; }
   pane.innerHTML = records.studentDetail(s,{ chosenCourse, studentTab, recordDate,
     invite:snapshot.mode === 'cloud' ? family.invite : null });
+  positionLessonList();
   revealStudent(link);
 }
 function revealStudent(link=false) {
@@ -774,14 +814,32 @@ function changeStudentTab(tab) {
   const s = student(chosenStudent), panel = $('#student-tab-panel');
   if (!s || !panel) return;
   steadyPanel();
+  const daysTop = $('.lesson-days')?.scrollTop || 0;
   studentTab = tab;
-  history.replaceState(null,'',`#students/${encodeURIComponent(s.id)}/${tab}/${encodeURIComponent(chosenCourse)}`);
+  updateStudentHash();
   document.querySelectorAll('#student-pane [data-action="student-tab"]').forEach((b) => {
     const selected = b.dataset.id === tab;
     b.classList.toggle('active',selected);
     b.setAttribute('aria-selected',String(selected));
   });
   panel.innerHTML = records.studentPanel(s,chosenCourse || s.courseIds[0],tab,recordDate);
+  positionLessonList(daysTop);
+}
+function selectLesson(date, cid) {
+  const s = student(chosenStudent);
+  if (!s || !validDate(date)) return;
+  if (s.courseIds.includes(cid)) chosenCourse = cid;
+  setStudentDay('feedback', date);
+  changeStudentTab('feedback');
+  // A history row may be several screens below the student tabs.
+  const tabs = $('#student-pane .detail-tabs');
+  if (tabs && tabs.getBoundingClientRect().top < 0) tabs.scrollIntoView({ block: 'start' });
+}
+function pickLessonDate() {
+  openDialog('수업일 선택', field('수업일', 'date', recordDate, 'date', 'required'), (form) => {
+    selectLesson(form.get('date'));
+    return { quiet: true };
+  }, '보기');
 }
 document.addEventListener('click',(event) => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -791,7 +849,8 @@ document.addEventListener('click',(event) => {
   const row = anchor.closest('[data-roster-id]');
   const tab = anchor.hash.split('/')[2] || 'learning';
   if (row.dataset.rosterId === chosenStudent && $('#student-tab-panel')) {
-    changeStudentTab(tab);
+    if (['feedback','attachments'].includes(tab)) setStudentDay(tab, '', row.dataset.latest);
+    changeStudentTab(tab === 'attachments' ? 'feedback' : tab);
     revealStudent();
   } else showStudent(row.dataset.rosterId, tab, { date:row.dataset.latest, cid:row.dataset.latestCid });
 });
@@ -963,6 +1022,7 @@ async function composeFeedback(studentId = '', courseId = '') {
       delete next.feedbackChatDate;
       delete next.feedbackSentDate;
       await change('records', next);
+      if (route === 'students' && chosenStudent === studentId) selectLesson(date, courseId);
     },
     toast,
   });
@@ -1030,8 +1090,29 @@ function editFeedback(id = '', sid = '') {
         feedbackSentDate: '',
         feedbackChatDate: '',
       });
+      if (chosenStudent === s.id) selectLesson(f.get('date'), f.get('courseId'));
     },
   );
+}
+function editCorrection(file, id, sid, day) {
+  const original = id && data().attachments.find((a) => a.id === id && a.studentId === sid);
+  const s = student(sid);
+  if (!s || chosenStudent !== sid || (id && !original)) throw Error('학생과 첨삭 파일을 다시 확인해 주세요.');
+  const selectedDate = original ? attachmentDate(original) : day;
+  openDialog(original ? '첨삭 수업일 변경' : '첨삭 파일 추가',
+    `<p class="span-2 lesson-upload-name"><strong>${esc(s.name)}</strong> · ${esc((original || file).name)}</p>` +
+    field('수업일', 'date', selectedDate, 'date', 'required'), async (form) => {
+      const date = form.get('date');
+      if (!validDate(date)) throw Error('수업일을 확인해 주세요.');
+      if (original) {
+        const item = data().attachments.find((a) => a.id === id && a.studentId === sid);
+        if (!item || attachmentDate(item) !== selectedDate) throw Error('파일 정보가 바뀌었습니다. 다시 열어 주세요.');
+        await change('attachments', { ...item, lessonDate: date });
+      } else {
+        await store.attach(file, sid, date);
+      }
+      if (chosenStudent === sid) selectLesson(date);
+    }, original ? '변경' : '등록');
 }
 function editLoan(id = '', sid = '') {
   const l = data().loans.find((x) => x.id === id) || {
@@ -1277,6 +1358,13 @@ document.addEventListener(
       },
       'student-edit': () => editStudent(id),
       'student-tab': () => changeStudentTab(id),
+      'lesson-day': () => {
+        selectLesson(id, cid);
+        const focusTarget = $('.lesson-jump')?.clientHeight
+          ? $('#lesson-select') : $('.lesson-days [aria-current="date"]');
+        focusTarget?.focus({ preventScroll: true });
+      },
+      'lesson-pick': pickLessonDate,
       'pane-close': () => showStudent(''),
       'month-prev': () => moveMonth(-1),
       'month-next': () => moveMonth(1),
@@ -1344,6 +1432,8 @@ document.addEventListener(
         const { entry, withChanges } = feedbackTarget(data().records, id);
         await change('records', withChanges({ feedbackSent: !entry.feedbackSent }));
       },
+      'attachment-add': () => $('#attachment-input').click(),
+      'attachment-date': () => editCorrection(null, id, chosenStudent),
       'attachment-open': () => store.openAttachment(id),
       'attachment-delete': () => confirmDelete('이 첨삭 파일을', () => store.removeAttachment(id)),
       'loan-new': () => editLoan('', id),
@@ -1399,9 +1489,11 @@ document.addEventListener(
       recordDate = t.value || dateKey();
       if (route === 'students' && $('#student-tab-panel')) changeStudentTab(studentTab);
       else render();
+    } else if (t.id === 'lesson-select') {
+      selectLesson(t.value);
+      $('#lesson-select')?.focus({ preventScroll: true });
     } else if (t.id === 'record-course') {
       chosenCourse = t.value;
-      history.replaceState(null, '', `#students/${chosenStudent}/${studentTab}/${chosenCourse}`);
       changeStudentTab(studentTab);
     } else if (t.id === 'course-filter') {
       filterCourse = t.value;
@@ -1429,9 +1521,9 @@ document.addEventListener(
       );
     } else if (t.id === 'attachment-input') {
       if (needStorage() && t.files[0]) {
-        toast('첨삭 파일을 저장하고 있습니다.');
-        await store.attach(t.files[0], chosenStudent);
-        toast('첨삭 파일을 저장했습니다.');
+        const file = t.files[0];
+        t.value = '';
+        editCorrection(file, '', t.dataset.student, t.dataset.date);
       }
     } else if (t.id === 'import-input' && t.files[0]) {
       const file = t.files[0];
@@ -1513,6 +1605,10 @@ store.subscribe((s) => {
     }
   }
   snapshot = s;
+  if (chosenStudent && route === 'students' && (enter || switched) && !isStaff()) {
+    const [, , tab, , day] = location.hash.slice(1).split('/');
+    setStudentDay(tab, day);
+  }
   syncCatalog();
   mail.sync();
   render();

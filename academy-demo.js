@@ -79,7 +79,7 @@ export function unusedExampleCourse(data) {
 export function starterBlock(data, student) {
   if (student.parentKey) return '예시 학생을 삭제하려면 먼저 학부모 연결을 해제해 주세요.';
   if (data.attachments.some((file) => file.studentId === student.id))
-    return '예시 학생을 삭제하려면 첨삭 탭에서 파일을 먼저 삭제해 주세요.';
+    return '예시 학생을 삭제하려면 피드백 · 첨삭 탭에서 파일을 먼저 삭제해 주세요.';
   return '';
 }
 

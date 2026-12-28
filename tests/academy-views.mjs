@@ -226,16 +226,23 @@ test('student learning view selects the requested date and keeps other student r
 test('feedback, file metadata and book statuses stay scoped to their student and escape content', () => {
   const { view } = fixture();
   const feedback = detail(view, 'feedback');
-  assert.ok(feedback.indexOf('새 피드백') < feedback.indexOf('먼저 작성한 피드백'));
+  assert.match(feedback, /새 피드백/);
+  assert.doesNotMatch(feedback, /먼저 작성한 피드백|작은 이미지/);
+  assert.ok(feedback.indexOf('2026.12.28') < feedback.indexOf('2026.12.27'));
+  const previous = detail(view, 'feedback', { recordDate: '2026-12-27' });
+  assert.match(previous, /먼저 작성한 피드백/);
+  assert.match(previous, /작은 이미지/);
+  assert.doesNotMatch(previous, /새 피드백|초안|다른 학생 파일/);
   assert.match(feedback, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.match(feedback, /전달 전/);
-  assert.match(feedback, /전달 완료/);
+  assert.match(previous, /전달 완료/);
   assert.doesNotMatch(feedback, /<img|다른 학생 피드백/);
   const files = detail(view, 'attachments');
   assert.match(files, /첨삭 &lt;초안&gt;\.pdf/);
   assert.match(files, /2026-12-28/);
   assert.match(files, /2\.00 MB/);
-  assert.match(files, /1 KB/);
+  assert.equal(files, feedback);
+  assert.match(previous, /1 KB/);
   assert.match(files, /data-id="f&quot;1"/);
   assert.doesNotMatch(files, /data-id="f"1"|다른 학생 파일/);
   const loans = detail(view, 'loans');
@@ -261,11 +268,35 @@ test('two messages show the lesson date and keep source timestamps out of the di
   assert.equal(feedback.match(/첫 안내 &lt;예시&gt;/g)?.length, 1);
   assert.doesNotMatch(feedback, /<예시>|다른 반의 첫 안내|다른 학생 피드백/);
   assert.doesNotMatch(feedback, /발송일|카톡 기록|2026[-.]12[-.](30|29)/);
-  assert.equal(feedback.match(/datetime="2026-12-28"/g)?.length, 2);
+  assert.equal(feedback.match(/datetime="2026-12-28"/g)?.length, 1);
+  assert.match(feedback, /피드백 2 · 첨삭 1/);
+  assert.equal(feedback.match(/data-action="feedback-edit"/g)?.length, 2);
   assert.equal(lesson.priorFeedback[0].feedbackChatDate, '2026-12-29');
   const history = detail(view, 'learning');
   assert.equal(history.match(/<td>2026-12-28<\/td>/g)?.length, 1);
   assert.equal(history.match(/<td>출석<\/td>/g)?.length, 1);
+});
+
+test('files on a separate day stay accessible and two courses on the same date share one date entry', () => {
+  const { state, view } = fixture();
+  state.students[0].courseIds.push('c2');
+  state.records.push({ ...state.records[1], courseId:'c2', id:'r4', feedback:'독해 피드백' });
+  state.attachments[0].lessonDate = '2026-12-19';
+  const both = detail(view, 'feedback');
+  assert.match(both, /피드백 2 · 첨삭 0/);
+  assert.match(both, /새 피드백/);
+  assert.match(both, /독해 피드백/);
+  assert.equal(both.match(/<option value="2026-12-28"/g)?.length, 1);
+  assert.doesNotMatch(both, /초안|다른 학생/);
+  const onlyFile = detail(view, 'feedback', { recordDate: '2026-12-19' });
+  assert.match(onlyFile, /첨삭 &lt;초안&gt;/);
+  assert.match(onlyFile, /data-date="2026-12-19"/);
+  assert.match(onlyFile, /data-action="attachment-date"/);
+  assert.doesNotMatch(onlyFile, /새 피드백|독해 피드백|작은 이미지|다른 학생/);
+  const noRecords = detail(view, 'feedback', { recordDate: '2027-01-02' });
+  assert.match(noRecords, /data-date="2027-01-02"/);
+  assert.doesNotMatch(noRecords, /data-action="attachment-open"|data-action="feedback-edit"/);
+  assert.match(detail(view,'learning'), /data-action="lesson-day" data-id="2026-12-28" data-course="c2"/);
 });
 
 test('student and course navigation encode unsafe IDs independently of text escaping', () => {

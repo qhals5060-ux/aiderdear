@@ -1,4 +1,4 @@
-import { feedbackItems } from './academy-domain.js';
+import { lessonGroups } from './lesson-groups.js';
 export function familyViews({ esc, icon, btn, empty, prettyDate }) {
   const logo = () =>
     '<img class="family-logo" src="/munsayu.avif" alt="문해와 사유" width="800" height="172" fetchpriority="high">';
@@ -102,11 +102,10 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
     const title = (id) => courses.find((c) => c.id === id)?.title || '';
     const tabs = {
       records: '학습 기록',
-      feedback: '피드백',
-      attachments: '첨삭',
+      feedback: '피드백 · 첨삭',
       loans: '도서',
     };
-    const activeTab = Object.hasOwn(tabs, tab) ? tab : 'records';
+    const activeTab = tab === 'attachments' ? 'feedback' : Object.hasOwn(tabs, tab) ? tab : 'records';
     const days = ['일', '월', '화', '수', '목', '금', '토'];
     const timetable = (c) => {
       const weekdays = items(c.days)
@@ -126,25 +125,32 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
 
     let content;
     if (activeTab === 'feedback') {
-      const list = feedbackItems(records).filter(
-        (r) => r.feedbackSent !== false && typeof r.feedback === 'string' && r.feedback.trim(),
-      );
-      content = panel(
-        '학부모 피드백',
-        list.length,
-        list.length
-          ? `<div class="family-feedback-list">${list.map((r) => `<article class="family-feedback"><div class="family-item-heading">${date(r.date)}${r.feedbackSentDate && r.feedbackSentDate !== r.date ? `<span>발송일 ${date(r.feedbackSentDate)}</span>` : ''}<span>${esc(title(r.courseId))}</span></div><p class="family-feedback-body">${esc(r.feedback)}</p></article>`).join('')}</div>`
-          : blank('전달된 피드백이 없습니다.'),
-      );
-    } else if (activeTab === 'attachments') {
-      const list = [...items(profile.attachments)].sort((a, b) =>
-        String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
-      );
-      content = panel(
-        '첨삭 파일',
-        list.length,
-        list.length ? fileList(list, 'family-download') : blank('등록된 첨삭 파일이 없습니다.'),
-      );
+      const lessons = lessonGroups(records, items(profile.attachments))
+        .map(({ date, files, feedback }) => ({
+          date,
+          files,
+          feedback: feedback.filter((r) => r.feedbackSent !== false && typeof r.feedback === 'string' && r.feedback.trim()),
+        }))
+        .filter(({ feedback, files }) => feedback.length || files.length);
+      const lessonRows = lessons.map(({ date: day, feedback, files }, index) => {
+        const weekday = days[new Date(day + 'T00:00:00Z').getUTCDay()];
+        const counts = [
+          feedback.length && `피드백 ${feedback.length}건`,
+          files.length && `첨삭 ${files.length}개`,
+        ].filter(Boolean).join(' · ');
+        const messages = feedback.map((r) => {
+          const course = title(r.courseId);
+          return `<article class="family-feedback">${course ? `<h3>${esc(course)}</h3>` : ''}
+            <p class="family-feedback-body">${esc(r.feedback)}</p></article>`;
+        }).join('');
+        return `<details class="family-lesson"${index === 0 ? ' open' : ''}>
+          <summary><strong>${weekday ? `${date(day)} (${weekday})` : '수업일 미정'}</strong>
+            <span>${counts}</span>${icon('next')}</summary>
+          ${files.length ? fileList(files) : ''}${messages}
+        </details>`;
+      }).join('');
+      content = `<section class="family-panel family-lessons" aria-label="수업일별 피드백과 첨삭">
+        ${lessonRows || blank('아직 전달된 피드백이나 첨삭 파일이 없습니다.')}</section>`;
     } else if (activeTab === 'loans') {
       const list = [...items(profile.loans)].sort(
         (a, b) =>
@@ -190,14 +196,12 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
     return `<section class="family-panel"><div class="family-panel-heading"><h2>${title}</h2><span>${length}건</span></div>${content}</section>`;
   }
 
-  function fileList(list, downloadAction) {
+  function fileList(list) {
     return `<div class="family-files">${list
       .map((file) => {
         const name = String(file.name || '파일');
-        const info = [size(file.size), fullDate(String(file.createdAt || '').slice(0, 10))].filter(
-          (value) => value && value !== '—',
-        );
-        return `<article class="family-file"><span class="family-file-icon" aria-hidden="true">${icon('file')}</span><div class="family-file-description"><strong title="${esc(name)}">${esc(name)}</strong>${info.length ? `<span>${info.map(esc).join(' · ')}</span>` : ''}</div>${action('내려받기', downloadAction, 'secondary', idAttr(file.id))}</article>`;
+        const info = size(file.size);
+        return `<article class="family-file"><span class="family-file-icon" aria-hidden="true">${icon('file')}</span><div class="family-file-description"><strong title="${esc(name)}">${esc(name)}</strong>${info ? `<span>${esc(info)}</span>` : ''}</div>${action('내려받기', 'family-download', 'secondary', `${idAttr(file.id)} aria-label="${esc(name)} 내려받기"`)}</article>`;
       })
       .join('')}</div>`;
   }

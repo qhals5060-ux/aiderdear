@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { choices, makeFeedback, feedbackPreferences } from '../feedback-text.js';
+import { choices, makeFeedback, feedbackPreferences, validateQuiz } from '../feedback-text.js';
 
 test('style and length are the only saved preferences, with a safe default of 400', () => {
   assert.deepEqual(feedbackPreferences(), { style: 'warm', targetLength: 400 });
@@ -43,8 +43,8 @@ test('notices are independently optional and drafting never truncates manual tex
   assert.ok(makeFeedback({ ...input, notices: { other: '기타 공지' } }).endsWith('[안내]\n- 기타 공지'));
 });
 
-test('choice labels match the supplied Korean checklist and remain grouped', () => {
-  assert.deepEqual(choices.attitude, [
+test('original observations remain available alongside expanded classroom and assessment choices', () => {
+  assert.deepEqual(choices.attitude.slice(0, 9), [
     '차분·성실',
     '조용하지만 집중',
     '흐트러짐 없는 집중',
@@ -55,10 +55,12 @@ test('choice labels match the supplied Korean checklist and remain grouped', () 
     '경청',
     '지난번보다 성장',
   ]);
-  assert.deepEqual(Object.keys(choices.strengths), ['공통', '토론·발표', '글쓰기']);
-  assert.deepEqual(Object.keys(choices.improvements), ['공통', '토론·발표', '글쓰기']);
-  assert.equal(Object.values(choices.strengths).flat().length, 16);
-  assert.equal(Object.values(choices.improvements).flat().length, 12);
+  assert.ok(new Set(choices.attitude).size >= 15);
+  const groups = ['공통', '토론·발표', '글쓰기', '어휘·독해', '과제·시험'];
+  assert.deepEqual(Object.keys(choices.strengths), groups);
+  assert.deepEqual(Object.keys(choices.improvements), groups);
+  assert.ok(new Set(Object.values(choices.strengths).flat()).size >= 26);
+  assert.ok(new Set(Object.values(choices.improvements).flat()).size >= 22);
 });
 
 test('greeting omits empty teacher and branch without placeholders', () => {
@@ -79,16 +81,99 @@ test('Korean names receive natural first-name particles including compound surna
   assert.match(makeFeedback({ name: 'Alex', attitude: '경청' }), /Alex 학생은/);
 });
 
-test('selection caps are applied after validation and deduplication', () => {
+test('all valid observations survive deduplication, including multiple attitudes', () => {
   const result = makeFeedback({
+    attitude: ['적극 참여', '적극 참여', '없는 항목', '경청'],
     strengths: ['없는 항목', '독해력', '독해력', '어휘·표현', '과제 성실'],
     improvements: ['생각 더 깊이', '생각 더 깊이', '말이 꼬임', '끝까지 완성', '집중 유지'],
   });
   const strengthSection = result.split('좋았던 점\n')[1].split('\n\n')[0];
   const nextSection = result.split('함께 연습할 점\n')[1].split('\n\n')[0];
-  assert.equal(strengthSection.split('\n').length, 2);
-  assert.equal(nextSection.split('\n').length, 3);
-  assert.doesNotMatch(result, /없는 항목|과제를 성실|집중의 흐름을 이어가겠습니다/);
+  assert.equal(strengthSection.split('\n').length, 3);
+  assert.equal(nextSection.split('\n').length, 4);
+  assert.equal(result.match(/적극적으로 참여했습니다/g)?.length, 1);
+  assert.match(result, /다른 사람의 이야기를/);
+  assert.doesNotMatch(result, /없는 항목/);
+});
+
+test('multiple styles are sanitized, remembered without observations and combined in messages', () => {
+  const style = ['formal', 'warm', 'invalid', null, 'detailed', 'warm'];
+  assert.deepEqual(feedbackPreferences({ style, targetLength: '600', quizCorrect: 3 }), {
+    style: ['formal', 'warm', 'detailed'], targetLength: 600,
+  });
+  assert.deepEqual(feedbackPreferences({ style: ['unknown', '__proto__'] }), {
+    style: ['warm'], targetLength: 400,
+  });
+  const input = { format: 'message', name: '김지우', teacher: '박선미', encourage: true, attitude: ['경청'] };
+  const mixed = makeFeedback({ ...input, style });
+  assert.match(mixed, /^안녕하십니까\. 문해와 사유 박선미 강사입니다\./);
+  assert.match(mixed, /주목했는지/);
+  assert.match(mixed, /애쓴 과정/);
+  for (const key of ['formal', 'warm', 'detailed', 'concise']) {
+    assert.notEqual(mixed, makeFeedback({ ...input, style: key }));
+    assert.equal(makeFeedback({ ...input, style: [key] }), makeFeedback({ ...input, style: key }));
+  }
+});
+
+test('vocabulary quiz fields never invent a result and validate counts even when one is blank', () => {
+  for (const format of ['message', 'list']) {
+    const quiz = (quizCorrect, quizTotal) => makeFeedback({ format, quizCorrect, quizTotal });
+    assert.equal(quiz('', 20), quiz('', ''));
+    assert.match(quiz('18', '20'), /어휘 퀴즈에서는 20문제 중 18문제를 맞혔습니다\./);
+    assert.match(quiz(0, '20'), /어휘 퀴즈.*20문제 중 0개/);
+    assert.match(quiz('0', ''), /어휘 퀴즈.*0개/);
+    assert.match(quiz('5', ' '), /어휘 퀴즈에서는 5문제를/);
+    assert.throws(() => quiz('11', '10'), /정답 수가 전체 문항 수보다/);
+  }
+  for (const value of ['-1', '.5', 'x', '1e2', 'Infinity', '1/2', '9007199254740992']) {
+    assert.throws(() => validateQuiz(value, ''), /퀴즈 정답 수/);
+    assert.throws(() => validateQuiz('', value), /퀴즈 전체 문항 수/);
+  }
+  assert.throws(() => validateQuiz('', 0), /1 이상/);
+  assert.doesNotThrow(() => validateQuiz('5', 5));
+});
+
+test('homework and exam inputs become polite sentences without changing numeric facts', () => {
+  const note = (homework, exam) => makeFeedback({ format: 'message', homework, exam });
+  assert.match(note('빠짐없이 해 옴', '90/100'), /과제를 빠짐없이 해 왔습니다\. 시험 점수는 100점 만점에 90점입니다\./);
+  assert.match(note('꼼꼼하게 완료', 0), /과제를 꼼꼼하게 마쳤습니다\. 시험 점수는 0점입니다\./);
+  assert.match(note('빠짐없이 해 옴, 오답까지 꼼꼼히 정리'), /과제를 빠짐없이 해 왔습니다\. 오답까지 꼼꼼히 정리했습니다\./);
+  assert.match(note('꼼꼼하게 해 옴'), /과제를 꼼꼼하게 해 왔습니다\./);
+  assert.match(note('잘 해왔음'), /과제를 잘 해 왔습니다\./);
+  for (const adverb of ['성실히', '성실하게']) assert.ok(note(adverb).includes('과제를 ' + adverb + ' 해 왔습니다.'));
+  assert.match(note('과제 미제출'), /아직 제출하지 않았습니다/);
+  assert.doesNotMatch(note('한 문제 미완료', '서술형 확인'), /마쳤습니다|라고 메모/);
+  assert.match(note('80%', '75.5점'), /완료율은 80%입니다\. 시험 점수는 75.5점입니다\./);
+  assert.match(note('0%', '미응시'), /완료율은 0%입니다\. 이번 시험에는 응시하지 않았습니다\./);
+  const sentence = '문제를 꼼꼼하게 읽었습니다.';
+  const result = note(sentence, '주관식 2번 확인');
+  assert.ok(result.includes(sentence));
+  assert.ok(result.includes('주관식 2번 확인'));
+  assert.doesNotMatch(result, /100점|미제출|어휘 퀴즈/);
+});
+
+test('regeneration keeps individual facts, free text and every plan when they exceed the target', () => {
+  const input = {
+    format: 'message', style: ['concise', 'formal', 'detailed'], targetLength: 250,
+    teacher: '이선생', name: '박수아', summary: '다음 주에는 3단원 시험이 있습니다.',
+    attitude: choices.attitude, strengths: Object.values(choices.strengths).flat(),
+    improvements: Object.values(choices.improvements).flat(), quizCorrect: 0, quizTotal: '20',
+    homework: '80%', exam: '0/30', extra: '글을 함께 읽어 보세요.', notices: { other: '필기구 준비' },
+  };
+  const original = structuredClone(input);
+  for (let variant = 0; variant < 12; variant++) {
+    const result = makeFeedback({ ...input, variant });
+    assert.ok(result.length > input.targetLength);
+    assert.ok(result.includes(input.summary) && result.includes(input.extra));
+    assert.match(result, /이선생 강사입니다/);
+    assert.match(result, /20문제 중 0개/);
+    assert.match(result, /80%/);
+    assert.match(result, /30점 만점에 0점/);
+    assert.ok(result.endsWith('[안내]\n- 필기구 준비'));
+    assert.equal(result.match(/‘[^’]+기’/g)?.length, input.improvements.length);
+    assert.doesNotMatch(result, /undefined|null/);
+  }
+  assert.deepEqual(input, original);
 });
 
 test('summary and extra preserve supplied literal text without invented observations', () => {

@@ -4,6 +4,7 @@ import {
   feedbackPreferences,
   feedbackStyles,
   feedbackLengths,
+  validateQuiz,
 } from './feedback-text.js';
 
 const esc = (value) =>
@@ -55,8 +56,7 @@ export function openFeedbackTool({
     }
   }
   const blankLesson = () => ({
-    topic: '',
-    lessonType: '기본',
+    quizTotal: '',
     summary: '',
     core: false,
     flare: false,
@@ -69,6 +69,7 @@ export function openFeedbackTool({
     courseId: available.some((c) => c.id === initialCourseId) ? initialCourseId : available[0]?.id || '',
     date: date || today(),
     ...preferences,
+    style: [preferences.style].flat(),
     ...blankLesson(),
   };
   const drafts = new Map(),
@@ -94,7 +95,10 @@ export function openFeedbackTool({
   const getDraft = (sid) => {
     const key = draftKey(sid);
     if (!drafts.has(key)) {
-      const stored = existing(sid, common.courseId, common.date)?.feedback || '';
+      const record = existing(sid, common.courseId, common.date);
+      const stored = record?.feedback || '';
+      // The teacher's score field can also contain a private memo.
+      const score = String(record?.examScore ?? '').trim();
       drafts.set(key, {
         key,
         sid,
@@ -105,7 +109,10 @@ export function openFeedbackTool({
         manual: !!stored,
         pending: false,
         optionsChanged: false,
-        attitude: '',
+        quizCorrect: '',
+        homework: record?.homework === 'done' ? '완료' : record?.homework === 'missing' ? '미완료' : '',
+        exam: /^\d{1,3}(?:\.\d+)?(?:\s*\/\s*\d{1,3}(?:\.\d+)?)?$/.test(score) ? score : '',
+        attitude: [],
         strengths: [],
         improvements: [],
         extra: '',
@@ -126,18 +133,18 @@ export function openFeedbackTool({
   <div class="feedback-scroll"><section class="feedback-common" aria-label="공통 수업 정보"><div class="feedback-common-grid">
   <label>강좌<select data-feedback-common="courseId" aria-label="피드백 강좌">${available.length ? available.map((c) => `<option value="${esc(c.id)}" ${c.id === common.courseId ? 'selected' : ''}>${esc(c.title)}</option>`).join('') : '<option value="">수강 강좌 없음</option>'}</select></label>
   <label>수업일<input type="date" data-feedback-common="date" value="${esc(common.date)}" required aria-label="피드백 수업일"></label>
-  <label>담당 선생님<input data-feedback-common="teacher" maxlength="80" value="${esc(common.teacher)}" placeholder="선생님 이름"></label>
+  <label>강사 성명<input data-feedback-common="teacher" maxlength="80" value="${esc(common.teacher)}" placeholder="성까지 입력"></label>
   <label>지점 · 교실<input data-feedback-common="branch" maxlength="100" placeholder="분당"></label>
-  <label class="feedback-type">수업 유형<select data-feedback-common="lessonType">${['기본', '통합 수업', '독해', '토론·발표', '글쓰기', '문법', '모의UN'].map((v) => `<option>${v}</option>`).join('')}</select></label>
-  <label class="feedback-wide">주제 · 읽은 책<input data-feedback-common="topic" maxlength="200" placeholder="인물의 선택과 근거 찾기"></label>
-  <label class="feedback-summary">공통 수업 내용<textarea data-feedback-common="summary" rows="1" maxlength="2000" placeholder="함께 읽거나 토론한 내용"></textarea></label>
-  <label>문체<select data-feedback-common="style">${Object.entries(feedbackStyles)
-    .map(
-      ([value, label]) =>
-        `<option value="${value}" ${value === common.style ? 'selected' : ''}>${label}</option>`,
-    )
-    .join('')}</select></label>
+  <label class="feedback-summary">숙제 · 시험 공통 안내<textarea data-feedback-common="summary" rows="1" maxlength="2000" placeholder="예) 다음 주에는 한자와 어휘 시험을 봅니다."></textarea></label>
+  <label>어휘 퀴즈 전체 문항 수<input type="text" inputmode="numeric" data-feedback-common="quizTotal" maxlength="4" placeholder="예) 20"></label>
   <label>목표 분량<select data-feedback-common="targetLength">${feedbackLengths.map((n) => `<option value="${n}" ${n === common.targetLength ? 'selected' : ''}>약 ${n}자</option>`).join('')}</select></label>
+  <p class="feedback-full feedback-warning" data-quiz-total-error role="alert" hidden></p>
+  <div class="feedback-full feedback-notices feedback-styles" role="group" aria-label="문체 복수 선택">
+    <strong>문체</strong>
+    ${Object.entries(feedbackStyles).map(([key, label]) =>
+      `<label><input type="checkbox" data-feedback-style="${key}" ${common.style.includes(key) ? 'checked' : ''}>${esc(label)}</label>`,
+    ).join('')}
+  </div>
   <div class="feedback-full feedback-notices" role="group" aria-label="마지막 안내">
   <strong>안내</strong>
   <label><input type="checkbox" data-feedback-common="core">CORE 문제풀이</label>
@@ -174,16 +181,26 @@ export function openFeedbackTool({
     dialog.querySelector('[data-feedback-action="select-all"]').textContent =
       list.length && list.every((s) => selected.has(s.id)) ? '선택 해제' : '전체 선택';
   }
-  function tags(d, kind, title, max) {
+  function tags(d, kind, title) {
     const selected = d[kind];
-    return `<fieldset class="feedback-tag-section"><legend>${title} <span data-feedback-count="${kind}">${selected.length}/${max}</span></legend>${Object.entries(
-      choices[kind] || {},
-    )
-      .map(
-        ([group, items]) =>
-          `<details class="feedback-tag-group" ${group === '공통' ? 'open' : ''}><summary>${esc(group)}</summary><div class="feedback-tags">${items.map((value) => `<button type="button" class="feedback-tag ${selected.includes(value) ? 'is-selected' : ''}" data-feedback-tag="${kind}" data-feedback-value="${esc(value)}" aria-pressed="${selected.includes(value)}">${esc(value)}</button>`).join('')}</div></details>`,
-      )
-      .join('')}</fieldset>`;
+    const buttons = (items) => `<div class="feedback-tags">${items.map((value) =>
+      `<button type="button" class="feedback-tag" data-feedback-tag="${kind}" data-feedback-value="${esc(value)}" aria-pressed="${selected.includes(value)}">${esc(value)}</button>`,
+    ).join('')}</div>`;
+    const body = kind === 'attitude' ? buttons(choices.attitude) :
+      Object.entries(choices[kind]).map(([group, items]) =>
+        `<details class="feedback-tag-group" ${group === '공통' ? 'open' : ''}><summary>${esc(group)}<span class="feedback-group-count"></span></summary>${buttons(items)}</details>`,
+      ).join('');
+    return `<fieldset class="feedback-tag-section"><legend>${title} <span data-feedback-count="${kind}"></span></legend>${body}</fieldset>`;
+  }
+  function results(d) {
+    return `<div class="feedback-results">
+      <label>어휘 퀴즈 정답 수<span class="feedback-score">
+        <input type="text" inputmode="numeric" maxlength="4" data-feedback-option="quizCorrect" value="${esc(d.quizCorrect)}" placeholder="예) 18"><span data-quiz-denominator></span>
+      </span></label>
+      <label>시험 점수 · 결과<input data-feedback-option="exam" value="${esc(d.exam)}" maxlength="300" placeholder="예) 90/100"></label>
+      <p class="feedback-full feedback-warning" data-quiz-error role="alert" hidden></p>
+      <label class="feedback-full">숙제 수행<input data-feedback-option="homework" maxlength="400" value="${esc(d.homework)}" placeholder="예) 빠짐없이 해 옴, 오답까지 꼼꼼히 정리"></label>
+    </div>`;
   }
   function renderCards() {
     const list = currentStudents();
@@ -193,8 +210,11 @@ export function openFeedbackTool({
             const d = getDraft(s.id),
               open = expanded.has(d.key) ? expanded.get(d.key) : Boolean(single || index === 0);
             return `<details class="feedback-card" data-feedback-card="${esc(s.id)}" ${open ? 'open' : ''}><summary><span class="feedback-avatar">${esc(s.name.slice(0, 1))}</span><span class="feedback-card-name">${esc(s.name)}<small>${esc(s.grade || '')} · ${esc(courseTitle())}</small></span><span class="feedback-state" data-feedback-state></span><span class="feedback-chevron" aria-hidden="true">⌄</span></summary><div class="feedback-card-body">
-      <div class="feedback-card-editor"><fieldset class="feedback-tag-section"><legend>태도 <span data-feedback-count="attitude">${d.attitude ? 1 : 0}/1</span></legend><div class="feedback-tags">${choices.attitude.map((value) => `<button type="button" class="feedback-tag" data-feedback-tag="attitude" data-feedback-value="${esc(value)}" aria-pressed="${d.attitude === value}">${esc(value)}</button>`).join('')}</div></fieldset>
-      ${tags(d, 'strengths', '강점', 2)}${tags(d, 'improvements', '보완점', 3)}
+      <div class="feedback-card-editor">
+      ${results(d)}
+      <div class="feedback-filter"><span>여러 개 선택 가능</span><input type="search" data-tag-search aria-label="선택지 검색" placeholder="선택지 검색"></div>
+      <p class="feedback-no-tags" hidden>일치하는 선택지가 없습니다.</p>
+      ${tags(d, 'attitude', '태도')}${tags(d, 'strengths', '강점')}${tags(d, 'improvements', '보완점')}
       <label class="feedback-extra">이 학생에게 덧붙일 말<textarea data-feedback-option="extra" rows="2" maxlength="2000" placeholder="스스로 질문을 만든 장면이 인상적이었습니다.">${esc(d.extra)}</textarea></label>
       <label class="feedback-encourage"><input type="checkbox" data-feedback-option="encourage" ${d.encourage ? 'checked' : ''}>따뜻한 격려로 마무리</label></div>
       <div class="feedback-preview"><div class="feedback-preview-heading"><h4>학부모에게 전할 글</h4><span data-feedback-length></span></div><p class="feedback-protected" data-feedback-protected hidden></p><textarea class="feedback-preview-text" data-feedback-preview rows="12" maxlength="10000" aria-label="${esc(s.name)} 학생 피드백" placeholder="태도와 강점을 선택하거나 여기에 직접 작성하세요.">${esc(d.text)}</textarea>
@@ -203,8 +223,46 @@ export function openFeedbackTool({
           })
           .join('')
       : `<div class="feedback-empty">${common.courseId ? '피드백을 작성할 학생을 선택해 주세요.' : '학생의 수강 강좌를 먼저 등록해 주세요.'}</div>`;
-    for (const s of list) refreshCard(s.id);
+    for (const s of list) {
+      const d = getDraft(s.id);
+      if (!d.manual && (d.text || common.summary.trim() || common.core || common.flare ||
+          (common.other && common.notice.trim()))) generate(s.id);
+      else refreshCard(s.id);
+    }
     updateFooter();
+  }
+  function quizError(correct) {
+    try {
+      validateQuiz(correct, common.quizTotal);
+      return '';
+    } catch (error) {
+      return error.message;
+    }
+  }
+  function displayWarning(node, error) {
+    node.textContent = error;
+    node.hidden = !error;
+  }
+  function filterTags(card, raw) {
+    const query = raw.replace(/\s/g, '').toLowerCase();
+    let any = false;
+    for (const tag of card.querySelectorAll('[data-feedback-tag]')) {
+      const heading = tag.closest('details.feedback-tag-group')?.querySelector('summary')?.firstChild.textContent || '';
+      tag.hidden = !(heading + tag.dataset.feedbackValue).replace(/\s/g, '').toLowerCase().includes(query);
+      if (!tag.hidden) any = true;
+    }
+    for (const group of card.querySelectorAll('.feedback-tag-group')) {
+      if (query && !group.hasAttribute('data-before-search')) group.dataset.beforeSearch = String(group.open);
+      group.hidden = !group.querySelector('[data-feedback-tag]:not([hidden])');
+      if (query) group.open = !group.hidden;
+      else if (group.hasAttribute('data-before-search')) {
+        group.open = group.dataset.beforeSearch === 'true' || !!group.querySelector('[aria-pressed="true"]');
+        delete group.dataset.beforeSearch;
+      }
+    }
+    for (const section of card.querySelectorAll('.feedback-tag-section'))
+      section.hidden = !section.querySelector('[data-feedback-tag]:not([hidden])');
+    card.querySelector('.feedback-no-tags').hidden = any;
   }
   function refreshCard(sid) {
     const card = findCard(sid);
@@ -225,20 +283,27 @@ export function openFeedbackTool({
         ? '저장된 글을 불러왔습니다.'
         : '직접 수정한 글입니다.';
     for (const tag of card.querySelectorAll('[data-feedback-tag]')) {
-      const selected =
-        tag.dataset.feedbackTag === 'attitude'
-          ? d.attitude === tag.dataset.feedbackValue
-          : d[tag.dataset.feedbackTag].includes(tag.dataset.feedbackValue);
+      const selected = d[tag.dataset.feedbackTag].includes(tag.dataset.feedbackValue);
       tag.classList.toggle('is-selected', selected);
       tag.setAttribute('aria-pressed', String(selected));
-      tag.disabled = d.busy;
     }
-    card.querySelector('[data-feedback-count="attitude"]').textContent = (d.attitude ? 1 : 0) + '/1';
-    for (const kind of ['strengths', 'improvements'])
+    for (const kind of ['attitude', 'strengths', 'improvements'])
       card.querySelector(`[data-feedback-count="${kind}"]`).textContent =
-        `${d[kind].length}/${kind === 'strengths' ? 2 : 3}`;
+        d[kind].length ? `${d[kind].length}개 선택` : '';
+    for (const group of card.querySelectorAll('.feedback-tag-group')) {
+      const count = group.querySelectorAll('[aria-pressed="true"]').length;
+      group.querySelector('.feedback-group-count').textContent = count ? ` · ${count}개` : '';
+    }
+    const error = quizError(d.quizCorrect);
+    const totalError = quizError('');
+    displayWarning(card.querySelector('[data-quiz-error]'), totalError ? '' : error);
+    card.querySelector('[data-quiz-denominator]').textContent = common.quizTotal && !totalError ? '/ ' + common.quizTotal : '개';
+    card.querySelector('[data-feedback-option="quizCorrect"]').setAttribute('aria-invalid',String(!!error));
+    if (error) state.textContent = '퀴즈 확인';
     for (const node of card.querySelectorAll('button,input,select,textarea')) node.disabled = d.busy;
-    card.querySelector('[data-feedback-save]').disabled = d.busy || !d.text.trim() || !common.courseId;
+    card.querySelector('[data-feedback-save]').disabled = d.busy || !!error || !d.text.trim() || !common.courseId;
+    for (const node of card.querySelectorAll('[data-feedback-action="copy"],[data-feedback-action="regenerate"]'))
+      node.disabled = d.busy || !!error;
     const confirm = card.querySelector('[data-feedback-confirm]');
     confirm.hidden = !d.confirm;
     if (d.confirm) {
@@ -255,6 +320,11 @@ export function openFeedbackTool({
     const d = getDraft(sid),
       s = students.find((row) => row.id === sid);
     if (!s) return;
+    if (quizError(d.quizCorrect)) {
+      d.confirm = '';
+      refreshCard(sid);
+      return;
+    }
     if (d.manual && !explicit) {
       d.pending = true;
       refreshCard(sid);
@@ -270,9 +340,11 @@ export function openFeedbackTool({
         teacher: common.teacher,
         branch: common.branch,
         course: courseTitle(),
-        topic: common.topic,
-        lessonType: common.lessonType,
         summary: common.summary,
+        quizTotal: common.quizTotal,
+        quizCorrect: d.quizCorrect,
+        homework: d.homework,
+        exam: d.exam,
         attitude: d.attitude,
         strengths: d.strengths,
         improvements: d.improvements,
@@ -296,9 +368,19 @@ export function openFeedbackTool({
     generate(sid);
   }
   function syncCommon(field) {
+    if (field === 'style') {
+      for (const el of dialog.querySelectorAll('[data-feedback-style]'))
+        el.checked = common.style.includes(el.dataset.feedbackStyle);
+      return;
+    }
     const input = dialog.querySelector(`[data-feedback-common="${field}"]`);
     if (input.type === 'checkbox') input.checked = common[field];
     else input.value = common[field];
+    if (field === 'quizTotal') {
+      const error = quizError('');
+      displayWarning(dialog.querySelector('[data-quiz-total-error]'), error);
+      input.setAttribute('aria-invalid',String(!!error));
+    }
     if (field === 'other') {
       input.setAttribute('aria-expanded', String(common.other));
       dialog.querySelector('[data-feedback-common="notice"]').hidden = !common.other;
@@ -328,6 +410,7 @@ export function openFeedbackTool({
       return;
     }
     common[field] = value;
+    if (field === 'quizTotal') syncCommon(field);
     if (field === 'other') {
       syncCommon('other');
       if (value) dialog.querySelector('[data-feedback-common="notice"]').focus();
@@ -336,6 +419,8 @@ export function openFeedbackTool({
     if (preference) {
       const next = feedbackPreferences(common);
       Object.assign(common, next);
+      common.style = [next.style].flat();
+      syncCommon('style');
       if (storageKey) {
         try {
           localStorage.setItem(storageKey, JSON.stringify(next));
@@ -346,7 +431,8 @@ export function openFeedbackTool({
     }
     for (const s of currentStudents()) {
       const d = getDraft(s.id);
-      if (!d.text && (preference || (field === 'other' && !common.notice.trim()))) refreshCard(s.id);
+      if ((field === 'quizTotal' && !d.quizCorrect.trim()) ||
+          (!d.text && (preference || (field === 'other' && !common.notice.trim())))) refreshCard(s.id);
       else generate(s.id);
     }
   }
@@ -425,13 +511,20 @@ export function openFeedbackTool({
       d.manual = true;
       d.confirm = '';
       refreshCard(sid);
-    } else if (el.dataset.feedbackOption === 'extra') {
-      d.extra = el.value;
+    } else if (el.hasAttribute('data-tag-search')) {
+      filterTags(el.closest('[data-feedback-card]'), el.value);
+    } else if (['extra','quizCorrect','homework','exam'].includes(el.dataset.feedbackOption)) {
+      d[el.dataset.feedbackOption] = el.value;
       changedOptions(sid);
     }
   });
   dialog.addEventListener('change', (event) => {
     const el = event.target;
+    if (el.dataset.feedbackStyle) {
+      const styles = [...dialog.querySelectorAll('[data-feedback-style]:checked')].map((node) => node.dataset.feedbackStyle);
+      commonChanged('style', styles.length ? styles : ['warm']);
+      return;
+    }
     if (el.dataset.feedbackCommon) {
       if (el.tagName === 'SELECT' || el.type === 'date') commonChanged(el.dataset.feedbackCommon, el.value);
       if (el.type === 'checkbox') commonChanged(el.dataset.feedbackCommon, el.checked);
@@ -473,21 +566,11 @@ export function openFeedbackTool({
     if (!sid) return;
     const d = getDraft(sid);
     if (d.busy) return;
-    if (el.dataset.feedbackTag === 'attitude') {
-      d.attitude = d.attitude === el.dataset.feedbackValue ? '' : el.dataset.feedbackValue;
-      changedOptions(sid);
-      return;
-    }
     if (el.dataset.feedbackTag) {
       const kind = el.dataset.feedbackTag,
-        value = el.dataset.feedbackValue,
-        max = kind === 'strengths' ? 2 : 3;
+        value = el.dataset.feedbackValue;
       if (d[kind].includes(value)) d[kind] = d[kind].filter((v) => v !== value);
-      else if (d[kind].length < max) d[kind].push(value);
-      else {
-        toast(`${kind === 'strengths' ? '강점은' : '보완점은'} 최대 ${max}개까지 선택할 수 있어요.`, true);
-        return;
-      }
+      else d[kind].push(value);
       changedOptions(sid);
       return;
     }
