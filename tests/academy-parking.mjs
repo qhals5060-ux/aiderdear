@@ -66,11 +66,11 @@ test('parking rules isolate each family by owner and student, and only staff may
   assert.ok(section.includes('request.resource.data.studentName == familyData().studentName'));
   assert.ok(section.includes('request.resource.data.id == key'));
   assert.ok(section.includes("request.resource.data.status == 'pending'"));
-  assert.ok(section.includes("let jobKey = 'parking_' + key"));
+  assert.ok(section.includes("let jobKey = kind + '_' + key"));
   assert.ok(section.includes('getAfter(/databases/$(database)/documents/pushJobs/$(jobKey)).data'));
-  assert.ok(section.includes("job.kind == 'parking' && job.refId == key && job.ownerId == 'staff-shared'"));
+  assert.ok(section.includes("job.kind == kind && job.refId == key && job.ownerId == 'staff-shared'"));
   assert.ok(section.includes("job.createdAt == request.time && job.status == 'pending'"));
-  assert.ok(section.includes('&& parkingJob();'));
+  assert.ok(section.includes("&& parkingJob('parking');"));
   const pattern = section.match(/request\.resource\.data\.plate\.matches\('([^']+)'\)/)?.[1];
   assert.ok(pattern);
   const valid = new RegExp(pattern);
@@ -79,7 +79,7 @@ test('parking rules isolate each family by owner and student, and only staff may
   assert.ok(section.includes("allow update: if staff() && resource.data.status == 'pending'"));
   assert.ok(section.includes("affectedKeys().hasOnly(['status','plate','resolvedAt'])"));
   assert.ok(section.includes("request.resource.data.status == 'done' && request.resource.data.plate == ''"));
-  assert.ok(section.includes('request.resource.data.resolvedAt == request.time'));
+  assert.ok(section.includes("request.resource.data.resolvedAt == request.time && parkingJob('parkingDone')"));
   assert.ok(section.includes('allow delete: if false'));
   assert.doesNotMatch(section, /member\(\)|academyUser\(\)/);
 });
@@ -92,5 +92,19 @@ test('a parking push targets shared staff and requires a matching new request in
   assert.ok(section.includes("activeFamily() && p.ownerId == 'staff-shared' && p.familyKey == ''"));
   assert.ok(section.includes('!exists(ref) && item.id == p.refId && item.createdAt == request.time'));
   assert.ok(section.includes("item.scope == familyData().ownerId + '~' + familyData().studentId"));
+  assert.ok(section.includes('p.recipient.ownerId == familyData().ownerId && p.recipient.familyKey == sessionKey()'));
   assert.ok(rules.includes("request.resource.data.kind == 'parking' && familyParking(request.resource.data)"));
+});
+
+test('only staff can enqueue completion on the original pending request and cannot choose a recipient', async () => {
+  const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'utf8');
+  const section = rules.slice(rules.indexOf('match /pushJobs/{jobId}'));
+  assert.ok(section.includes("p.kind == 'parking' || !('recipient' in p)"));
+  assert.ok(section.includes("allow get, list: if relay();"));
+  assert.ok(section.includes("request.resource.data.kind == 'parkingDone' && parkingCompletion(request.resource.data)"));
+  const completion = section.slice(section.indexOf('function parkingCompletion(p)'), section.indexOf('function finishing(p)'));
+  assert.ok(completion.includes('getAfter(ref).data'));
+  assert.ok(completion.includes("staff() && p.ownerId == 'staff-shared' && p.familyKey == ''"));
+  assert.ok(completion.includes("get(ref).data.status == 'pending' && item.id == p.refId"));
+  assert.ok(completion.includes("item.status == 'done' && item.resolvedAt == request.time && item.plate == ''"));
 });

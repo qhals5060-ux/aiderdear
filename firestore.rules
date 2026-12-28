@@ -542,10 +542,10 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /parkingRequests/{key} {
-      function parkingJob() {
-        let jobKey = 'parking_' + key;
+      function parkingJob(kind) {
+        let jobKey = kind + '_' + key;
         let job = getAfter(/databases/$(database)/documents/pushJobs/$(jobKey)).data;
-        return job.kind == 'parking' && job.refId == key && job.ownerId == 'staff-shared'
+        return job.kind == kind && job.refId == key && job.ownerId == 'staff-shared'
           && job.createdAt == request.time && job.status == 'pending';
       }
       function mine(p) {
@@ -559,11 +559,11 @@ service cloud.firestore {
         && request.resource.data.studentName == familyData().studentName
         && request.resource.data.createdAt == request.time && request.resource.data.status == 'pending'
         && request.resource.data.plate is string
-        && request.resource.data.plate.matches('^([가-힣]{2})?[0-9]{2,3}[가-힣][0-9]{4}$') && parkingJob();
+        && request.resource.data.plate.matches('^([가-힣]{2})?[0-9]{2,3}[가-힣][0-9]{4}$') && parkingJob('parking');
       allow update: if staff() && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','plate','resolvedAt'])
         && request.resource.data.status == 'done' && request.resource.data.plate == ''
-        && request.resource.data.resolvedAt == request.time;
+        && request.resource.data.resolvedAt == request.time && parkingJob('parkingDone');
       allow delete: if false;
     }
     // Relay accounts are provisioned outside the application. Clients cannot
@@ -616,8 +616,9 @@ service cloud.firestore {
     }
     match /pushJobs/{jobId} {
       function validJob(p) {
-        return p.keys().hasOnly(['ownerId','kind','refId','familyKey','createdAt','status','teacherEmail'])
+        return p.keys().hasOnly(['ownerId','kind','refId','familyKey','createdAt','status','teacherEmail','recipient'])
           && (p.kind == 'contact' || !('teacherEmail' in p))
+          && (p.kind == 'parking' || !('recipient' in p))
           && p.refId is string && p.refId.matches('^[A-Za-z0-9_-]{1,100}$')
           && p.ownerId is string && p.ownerId.matches('^[A-Za-z0-9_-]{1,128}$')
           && jobId == p.kind + '_' + p.refId && p.createdAt == request.time && p.status == 'pending';
@@ -649,7 +650,16 @@ service cloud.firestore {
         let item = getAfter(ref).data;
         return activeFamily() && p.ownerId == 'staff-shared' && p.familyKey == ''
           && !exists(ref) && item.id == p.refId && item.createdAt == request.time
+          && p.recipient is map && p.recipient.keys().hasOnly(['ownerId','familyKey'])
+          && p.recipient.ownerId == familyData().ownerId && p.recipient.familyKey == sessionKey()
           && item.scope == familyData().ownerId + '~' + familyData().studentId;
+      }
+      function parkingCompletion(p) {
+        let ref = /databases/$(database)/documents/parkingRequests/$(p.refId);
+        let item = getAfter(ref).data;
+        return staff() && p.ownerId == 'staff-shared' && p.familyKey == ''
+          && get(ref).data.status == 'pending' && item.id == p.refId
+          && item.status == 'done' && item.resolvedAt == request.time && item.plate == '';
       }
       function finishing(p) {
         return relay() && p.status in ['pending','done']
@@ -658,6 +668,7 @@ service cloud.firestore {
       allow create: if validJob(request.resource.data)
         && ((request.resource.data.kind == 'contact' && staffContact(request.resource.data))
             || (request.resource.data.kind == 'parking' && familyParking(request.resource.data))
+            || (request.resource.data.kind == 'parkingDone' && parkingCompletion(request.resource.data))
             || (request.resource.data.kind in ['post','book'] && publishedBy(request.resource.data))
             || (request.resource.data.kind in ['alert','result','request'] && inboxAuthor(request.resource.data)));
       allow get, list: if relay();

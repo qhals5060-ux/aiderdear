@@ -131,6 +131,13 @@ test('lock screen text omits private content and the push click skips the previe
   await operation;
   assert.equal(shown[0][0], '문해와 사유');
   assert.match(shown[0][1].body, /수업 알림/);
+  handlers.push({ data: { json: () => ({ kind: 'parkingDone', id: 'parkingDone_x',
+    studentName: 'private', plate: '123가4567', familyKey: 'private' }) }, waitUntil });
+  await operation;
+  assert.equal(shown[1][1].body, '주차 요청이 처리되었습니다.');
+  assert.equal(shown[1][1].tag, 'parkingDone_x');
+  assert.equal(shown[1][1].data.url, '/#inbox');
+  assert.doesNotMatch(JSON.stringify(shown), /123가4567/);
   assert.ok(!JSON.stringify(shown).includes('private'));
   handlers.notificationclick({ notification: { close() {} }, waitUntil });
   await operation;

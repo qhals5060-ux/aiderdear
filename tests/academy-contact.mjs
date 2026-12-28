@@ -63,6 +63,10 @@ test('contact arrival updates teacher badge, read state and escaped body, switch
     uiState.mode='staff';uiState.user.uid='office';
     ui.sync();arrival([{...contact,outgoing:true}]);await click('out');
     assert.match(doms[0].innerHTML,/받는 강사 · test@example.invalid/);
+    uiState.data.teachers = [{ ...teachers[0], name: '예시강사' }];
+    await click('out');
+    assert.match(doms[0].innerHTML,/받는 강사 · 예시강사/);
+    assert.doesNotMatch(doms[0].innerHTML, /test@example.invalid/);
     uiState.mode='parent';uiState.profile={studentId:'x'};
     ui.sync();
     stale([contact]);

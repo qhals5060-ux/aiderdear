@@ -507,14 +507,16 @@ function watchParking(callback,onError) {
 }
 
 function requestParking(plate) {
-  return withInboxSession(async ({familyKey})=>{
+  return withInboxSession(async ({ownerId,familyKey})=>{
     if (!familyKey || state.mode !== 'parent') throw Error('학부모 계정에서 요청해 주세요.');
     const item = parkingRequest(state.profile,plate,uid());
     const batch = firebase.writeBatch(cloud);
     const createdAt = firebase.serverTimestamp();
     batch.set(firebase.doc(cloud,'parkingRequests',item.id),{...item,createdAt});
+    // Only the relay can read the return address. Staff see the request without the family key.
     batch.set(firebase.doc(cloud,'pushJobs','parking_'+item.id),{
       refId:item.id,ownerId:'staff-shared',kind:'parking',familyKey:'',status:'pending',createdAt,
+      recipient:{ownerId,familyKey},
     });
     await batch.commit();
     return {id:item.id};
@@ -524,9 +526,15 @@ function requestParking(plate) {
 function finishParking(id) {
   return withInboxSession(async ({staff})=>{
     if (!staff || !validInboxId(id)) throw Error('실무자 계정에서 요청을 확인해 주세요.');
-    await firebase.updateDoc(firebase.doc(cloud,'parkingRequests',id),{
-      status:'done',plate:'',resolvedAt:firebase.serverTimestamp(),
+    const batch = firebase.writeBatch(cloud);
+    const resolvedAt = firebase.serverTimestamp();
+    batch.update(firebase.doc(cloud,'parkingRequests',id),{
+      status:'done',plate:'',resolvedAt,
     });
+    batch.set(firebase.doc(cloud,'pushJobs','parkingDone_'+id),{
+      refId:id,ownerId:'staff-shared',kind:'parkingDone',familyKey:'',status:'pending',createdAt:resolvedAt,
+    });
+    await batch.commit();
     return {id};
   });
 }
@@ -561,7 +569,7 @@ function sendTeacherContact(teacherId, body, expectedEmail) {
       });
     } catch (error) {
       if (error.code?.includes('permission-denied'))
-        throw Error('전송하지 못했습니다. 강사 로그인용으로 등록된 이메일과 실무자 로그인 상태를 확인해 주세요.');
+        throw Error('연락을 보내지 못했습니다. 선택한 강사의 계정이 학원에 등록되어 있는지 확인해 주세요.');
       throw error;
     }
     return {id};

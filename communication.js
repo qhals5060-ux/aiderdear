@@ -35,9 +35,9 @@ export function teacherContact(teachers, teacherId, body, expectedEmail, id, cre
   if (!target || target.status === '퇴직') throw Error('재직 중인 강사를 선택해 주세요.');
   const teacherEmail = String(target.email || '').trim().toLowerCase();
   if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(teacherEmail) || teacherEmail.length > 200)
-    throw Error('강사의 로그인 이메일을 확인해 주세요.');
+    throw Error('이 강사에게 연결된 수신 계정이 없습니다.');
   if (teacherEmail !== String(expectedEmail || '').trim().toLowerCase())
-    throw Error('강사 이메일이 변경되었습니다. 받는 사람을 다시 확인해 주세요.');
+    throw Error('강사 정보가 변경되었습니다. 강사 목록에서 받는 사람을 다시 선택해 주세요.');
   const contact = { id, teacherEmail, body: field(body, 1200, '내용', true), createdAt };
   const job = { kind: 'contact', refId: id, ownerId: 'staff-shared', familyKey: '',
     teacherEmail, createdAt, status: 'pending' };

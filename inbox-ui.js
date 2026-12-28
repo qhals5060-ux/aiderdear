@@ -37,6 +37,10 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
   const demo = () => get().mode === 'demo',
     parent = () => get().mode === 'parent' || (demo() && parentDemo);
   const student = (id) => get().data.students.find((s) => s.id === id);
+  function contactRecipient(email) {
+    const matches = (get().data.teachers || []).filter(t => t.email?.trim().toLowerCase() === email);
+    return matches.length === 1 && matches[0].name ? matches[0].name : email;
+  }
   const profile = () =>
     parentDemo && demo() ? familyProjection('demo', student('sample-student'), get().data) : get().profile;
   let practice, examples = [];
@@ -238,7 +242,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     }
     const contact = m.kind === 'contact',
       s = contact ? null : student(m.studentId),
-      from = contact && m.outgoing ? '받는 강사 · ' + esc(m.teacherEmail) : parent()
+      from = contact && m.outgoing ? '받는 강사 · ' + esc(contactRecipient(m.teacherEmail)) : parent()
         ? ''
         : s
           ? esc(s.name) + ' · ' + (s.parentName ? esc(s.parentName) + ' 보호자' : '보호자')
@@ -539,7 +543,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
       else if (name === 'parking' && parent()) {
         form('주차 요청',`<div class="mail-context">${esc(profile().studentName)} 학생</div>
           <label>차량번호<input type="text" name="plate" autocomplete="off" maxlength="16" required placeholder="예) 123가4567"></label>
-          <p class="parking-note">학원 실무자에게 전달되며 처리 완료 후 차량번호는 삭제됩니다.</p>`,
+          <p class="parking-note">실무자가 처리하면 알림이 오고 차량번호는 삭제됩니다.</p>`,
           '주차 요청 보내기', async ({plate})=>{
             const item = parkingRequest(profile(),plate,crypto.randomUUID());
             if (parking.some(row=>row.status==='pending' && row.plate===item.plate)) throw Error('이미 접수된 차량번호입니다.');
@@ -556,7 +560,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
         el.disabled = true;
         try {
           await store.finishParking(m.id);
-          if (token === accountSeq) { mark([m]); toast('주차 요청을 처리했습니다.'); }
+          if (token === accountSeq) { mark([m]); toast('학부모 알림함에 주차 처리 완료를 알렸습니다.'); }
         } finally { el.disabled = false; }
       }
       else if (name === 'post' && m) {

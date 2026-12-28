@@ -104,6 +104,7 @@ function matches(job, device) {
       return role === 'teacher' && !!stringAt(device, 'teacherEmail') &&
         stringAt(device, 'teacherEmail') === stringAt(job, 'teacherEmail');
     case 'result':
+    case 'parkingDone':
     case 'alert':
       return role === 'parent' && sameOwner && /^[a-f0-9]{64}$/.test(stringAt(job, 'familyKey')) &&
         stringAt(job, 'familyKey') === stringAt(device, 'familyKey');
@@ -129,10 +130,27 @@ async function processJob(db, job, env, send, now, stats) {
   if (expired() || !deviceId.test(stringAt(job, 'refId')) || id !== kind + '_' + stringAt(job, 'refId'))
     return finish();
 
-  let targetField = 'role', targetValue = 'teacher';
-  if (kind === 'parking') {
+  let targetField = 'role', targetValue = 'teacher', audience = job;
+  if (kind === 'parking' || kind === 'parkingDone') {
     if (stringAt(job,'ownerId') !== 'staff-shared' || job.fields.familyKey?.stringValue !== '' ||
         'teacherEmail' in job.fields) return finish();
+    const ref = stringAt(job, 'refId');
+    if (kind === 'parking') {
+      // A staff member can close the request in the app before the next scheduled run.
+      if (await db.active(ROOT + '/pushJobs/parkingDone_' + ref)) return finish();
+    } else {
+      // Only the parent can set the return address, in the original private job.
+      // Never use a recipient supplied by the staff device or expose it in the payload.
+      const original = await db.active(ROOT + '/pushJobs/parking_' + ref);
+      const recipient = original?.fields.recipient?.mapValue?.fields;
+      if (!recipient || stringAt(original, 'kind') !== 'parking' || stringAt(original, 'refId') !== ref ||
+          stringAt(original, 'ownerId') !== 'staff-shared' || original.fields.familyKey?.stringValue !== '' ||
+          !/^[A-Za-z0-9_-]{1,128}$/.test(recipient.ownerId?.stringValue || '') ||
+          !/^[a-f0-9]{64}$/.test(recipient.familyKey?.stringValue || '')) return finish();
+      audience = { fields: { kind: job.fields.kind, ownerId: recipient.ownerId, familyKey: recipient.familyKey } };
+      targetField = 'familyKey';
+      targetValue = stringAt(audience, targetField);
+    }
   } else if (kind === 'contact') {
     targetField = 'teacherEmail';
     targetValue = stringAt(job, targetField);
@@ -158,9 +176,9 @@ async function processJob(db, job, env, send, now, stats) {
     const row = devices[index], target = documentId(row);
     stats.scanned++;
     if (!deviceId.test(target)) throw Error('Invalid device ID');
-    if (!matches(job, row)) { last = target; continue; }
+    if (!matches(audience, row)) { last = target; continue; }
     const active = await db.active(row.name);
-    const sub = active && matches(job, active) && subscription(active);
+    const sub = active && matches(audience, active) && subscription(active);
     if (!sub) { last = target; continue; }
     if (expired()) return finish();
     stats.attempted++;

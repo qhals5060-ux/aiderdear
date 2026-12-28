@@ -44,19 +44,20 @@ function office(sendTeacherContact = () => assert.fail('unexpected send')) {
 
 const form = (body) => new Map([['body', body], ['teacherEmail', 'other@example.invalid']]);
 
-test('staff contact dialog is scoped to current teachers and identifies the intended account', () => {
+test('signed-in staff only enter a message for the selected teacher, without extra authentication', () => {
   const { ui, data, notices, open } = office();
   assert.equal(ui.page('work').match(/>강사 연락</g).length, 2);
   assert.equal(open('b'), null);
   assert.equal(open('c'), null);
-  assert.match(notices.at(-1), /편집.*이메일/);
+  assert.match(notices.at(-1), /수신 계정.*편집/);
   data.teachers[2].email = 'wrong/address';
   assert.equal(open('c'), null);
   const modal = open('a');
   assert.equal(modal.title, '강사 연락');
   assert.equal(modal.submit, '보내기');
   assert.match(modal.body, /&lt;강사> 강사/);
-  assert.match(modal.body, /test@example\.invalid/);
+  assert.doesNotMatch(modal.body, /@|이메일|로그인|인증|입력어|<input|<select/);
+  assert.equal(modal.body.match(/<textarea/g).length, 1);
   assert.match(modal.body, /maxlength="1200" required/);
   assert.doesNotMatch(ui.page('students'), /강사 연락/);
   assert.equal(open('a'), null);
@@ -74,7 +75,7 @@ test('contact validates, keeps the draft retryable and suppresses duplicate send
   assert.equal(calls.length, 0);
   await assert.rejects(save(form(' 확인 바랍니다. ')), /offline/);
   assert.equal(notices.length, 0);
-  const pending = save(form(' 확인 바랍니다. '));
+  const pending = save(new Map([['body', ' 확인 바랍니다. ']]));
   await assert.rejects(save(form('duplicate')), /전송 중/);
   assert.deepEqual(await pending, { quiet: true });
   const expected = ['a', '확인 바랍니다.', 'Test@Example.invalid'];

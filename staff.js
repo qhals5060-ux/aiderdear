@@ -582,11 +582,11 @@ export function makeStaff({
     const { name, email } = teacher;
     const address = String(email || '').trim().toLowerCase();
     if (address.length > 200 || !/^[^\s@/]+@[^\s@/]+\.[^\s@/.]+$/.test(address))
-      invalid('강사 이름 옆의 ‘편집’에서 강사 로그인 이메일을 확인해 주세요.');
+      invalid('이 강사에게 연결된 수신 계정이 없습니다. 강사 정보에서 ‘편집’을 눌러 계정을 등록해 주세요.');
     let sending = false;
     openDialog(
       '강사 연락',
-      `<div class="span-2 staff-identity staff-recipient"><strong>${esc(name)} 강사</strong><span>${esc(address)}</span></div>` +
+      `<div class="span-2 staff-identity staff-recipient"><span>받는 사람</span><strong>${esc(name)} 강사</strong></div>` +
         '<label class="field span-2">연락 내용<textarea name="body" rows="5" maxlength="1200" required autofocus placeholder="강사에게 전달할 내용을 입력해 주세요."></textarea></label>',
       async (f) => {
         if (sending) invalid('이미 전송 중입니다.');

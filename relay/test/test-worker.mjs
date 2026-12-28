@@ -41,6 +41,13 @@ function fixture(kind, age = 1000) {
     return devices.get(name).fields;
   };
   const mock = { refreshes: 0, race: false };
+  if (kind === 'parkingDone') {
+    Object.assign(job.fields, {ownerId: str('staff-shared'), familyKey: str('')});
+    mock.original = {fields:{
+      kind: str('parking'), refId: str('msg'), ownerId: str('staff-shared'), familyKey: str(''),
+      recipient: {mapValue:{fields:{ownerId:str('a'), familyKey:str(key)}}},
+    }};
+  }
   const request = async (url, options) => {
     if (url.startsWith('https://securetoken.googleapis.com/v1/token?')) {
       mock.refreshes++;
@@ -56,6 +63,10 @@ function fixture(kind, age = 1000) {
       const { collectionId } = q.from[0];
       queries.push(collectionId);
       const { field, value } = q.where.fieldFilter;
+      if (kind === 'parkingDone' && collectionId === 'pushDevices') {
+        assert.equal(field.fieldPath, 'familyKey');
+        assert.deepEqual(value, str(key));
+      }
       if (kind === 'contact' && collectionId === 'pushDevices') {
         assert.equal(field.fieldPath, 'teacherEmail');
         assert.deepEqual(value, job.fields.teacherEmail);
@@ -74,6 +85,8 @@ function fixture(kind, age = 1000) {
     }
     const device = devices.get(path);
     if (options.method === 'GET') {
+      if (path === documents + '/pushJobs/parking_msg') return mock.original ? response(200, mock.original) : response(404);
+      if (path === documents + '/pushJobs/parkingDone_msg') return mock.closed ? response(200, {}) : response(404);
       assert.ok(device);
       const id = path.split('/').pop();
       verified.push(id);
@@ -156,7 +169,8 @@ test('staff contacts reach only current devices of the addressed teacher, with n
 
 test('parking alerts only reach active staff without vehicle or family information', async () => {
   const f = fixture('parking');
-  Object.assign(f.job.fields,{ownerId:str('staff-shared'),familyKey:str('')});
+  Object.assign(f.job.fields,{ownerId:str('staff-shared'),familyKey:str(''),
+    recipient:{mapValue:{fields:{ownerId:str('a'),familyKey:str(key)}}}});
   f.device('staff','agent');
   f.device('expired','inactive');
   f.revoked.add('expired');
@@ -169,6 +183,52 @@ test('parking alerts only reach active staff without vehicle or family informati
   invalid.device('staff','agent');
   await invalid.tick();
   assert.deepEqual(invalid.deliveries,[]);
+  const closed = fixture('parking');
+  Object.assign(closed.job.fields, f.job.fields, { status: str('pending') });
+  closed.closed = true;
+  closed.device('staff', 'agent');
+  assert.equal((await closed.tick()).done, 1);
+  assert.deepEqual(closed.queries, ['pushJobs']);
+  assert.deepEqual(closed.deliveries, []);
+});
+
+test('parking completion reaches only the requesting family, once per active device', async () => {
+  const f = fixture('parkingDone');
+  f.device('p1', 'a', 'parent');
+  f.device('p2', 'a', 'parent');
+  f.device('otherOwner', 'b', 'parent');
+  f.device('otherFamily', 'a', 'parent', 'd'.repeat(64));
+  f.device('teacher', 'a');
+  f.device('staff', 'agent');
+  f.device('revoked', 'a', 'parent');
+  f.revoked.add('revoked');
+  assert.equal((await f.tick()).done, 1);
+  assert.deepEqual(f.verified, ['p1', 'p2', 'revoked']);
+  assert.equal((await f.tick()).jobs, 0);
+  assert.deepEqual(f.deliveries, ['p1','p2'].map(id => ({id, payload:{kind:'parkingDone', id:'parkingDone_msg'}})));
+});
+
+test('parking completion never guesses a recipient and rechecks the active family at send time', async () => {
+  for (const change of [
+    f => { delete f.original; },
+    f => { delete f.original.fields.recipient; },
+    f => { f.original.fields.recipient.mapValue.fields.familyKey = str(''); },
+    f => { f.original.fields.refId = str('other'); },
+    f => { f.job.fields.ownerId = str('other'); },
+    f => { f.job.fields.familyKey = str(key); },
+  ]) {
+    const f = fixture('parkingDone');
+    f.device('p1','a','parent');
+    change(f);
+    assert.equal((await f.tick()).done, 1);
+    assert.deepEqual(f.queries, ['pushJobs']);
+    assert.deepEqual(f.deliveries, []);
+  }
+  const switched = fixture('parkingDone');
+  switched.device('p1', 'a', 'parent');
+  switched.beforeGet = (_, device) => { device.fields.familyKey = str('e'.repeat(64)); };
+  assert.equal((await switched.tick()).done, 1);
+  assert.deepEqual(switched.deliveries, []);
 });
 
 test('staff contacts recheck email and role after the device query', async () => {
