@@ -1,122 +1,983 @@
-import { store } from './academy-store.js';
+import { makeRecords } from './records.js';
+import { store, previewOnly } from './academy-store.js';
 
 const $ = (s, root = document) => root.querySelector(s);
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = (v) =>
+  String(v ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
 const uid = () => crypto.randomUUID();
-const dayNames = ['일','월','화','수','목','금','토'];
-const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const parseDate = d => new Date(`${d}T12:00:00`);
-const prettyDate = d => d ? `${Number(d.slice(5,7))}월 ${Number(d.slice(8,10))}일 (${dayNames[parseDate(d).getDay()]})` : '날짜 미정';
-const icon = name => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${({calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-12 4h.01m5 0h.01"/>',book:'<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',notice:'<path d="m3 10 16-6v16L3 14v-4Zm4 6 2 6h4l-3-7M19 9l3-1m-3 8 3 1"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="m9 3 6 0 1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1 1-3Z"/>',arrow:'<path d="M5 12h14m-5-5 5 5-5 5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',check:'<path d="m5 12 4 4L19 6"/>',file:'<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 13h8m-8 4h5"/>'})[name] || ''}</svg>`;
-document.querySelectorAll('[data-icon]').forEach(n => n.innerHTML = icon(n.dataset.icon));
+const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+const dateKey = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const parseDate = (d) => new Date(`${d}T12:00:00`);
+const prettyDate = (d) =>
+  d
+    ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 (${dayNames[parseDate(d).getDay()]})`
+    : '날짜 미정';
+const icon = (name) =>
+  `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
+    {
+      close: '<path d="m6 6 12 12M6 18 18 6"/>',
+      prev: '<path d="m15 6-6 6 6 6"/>',
+      next: '<path d="m9 6 6 6-6 6"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      edit: '<path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Zm10-10 4 4M13 21h8"/>',
+      logic: '<circle cx="8.5" cy="10" r="6"/><circle cx="15.5" cy="14" r="6"/>',
+      atom: '<ellipse cx="12" cy="12" rx="4" ry="11" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="4" ry="11" transform="rotate(-45 12 12)"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+      pen: '<path d="M4 20 16 8M6 18c-1-6 3-12 8-14 3-1 5-1 7-1 0 3-1 5-2 7l-3 1 1 2c-2 3-6 5-11 5Z"/>',
+      globe:
+        '<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 9h18M3 15h18"/>',
+      list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/>',
+      calendar:
+        '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-12 4h.01m5 0h.01"/>',
+      book: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/>',
+      users:
+        '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
+      notice: '<path d="m3 10 16-6v16L3 14v-4Zm4 6 2 6h4l-3-7M19 9l3-1m-3 8 3 1"/>',
+      settings:
+        '<circle cx="12" cy="12" r="3"/><path d="m9 3 6 0 1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1 1-3Z"/>',
+      arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      check: '<path d="m5 12 4 4L19 6"/>',
+      file: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 13h8m-8 4h5"/>',
+    }[name] || ''
+  }</svg>`;
+document.querySelectorAll('[data-icon]').forEach((n) => (n.innerHTML = icon(n.dataset.icon)));
 
-let snapshot = { data: {courses:[],students:[],records:[],loans:[],events:[],posts:[],attachments:[]},status:'loading',mode:'none',user:null };
-let route = 'schedule', chosenCourse = '', chosenStudent = '', studentTab = 'learning', search = '', filterCourse = '', postKind = 'all';
-let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), selectedDate = dateKey(), recordDate = dateKey(), calendarMode = 'month', dialogSave;
+let snapshot = {
+  data: { courses: [], students: [], records: [], loans: [], events: [], posts: [], attachments: [] },
+  status: 'loading',
+  mode: 'none',
+  user: null,
+};
+let route = 'schedule',
+  chosenCourse = '',
+  chosenStudent = '',
+  studentTab = 'learning',
+  search = '',
+  filterCourse = '',
+  postKind = 'all';
+let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  selectedDate = dateKey(),
+  recordDate = dateKey(),
+  calendarMode = 'month',
+  dialogSave;
 const data = () => snapshot.data;
-const course = id => data().courses.find(c => c.id === id);
-const student = id => data().students.find(s => s.id === id);
+const course = (id) => data().courses.find((c) => c.id === id);
+const student = (id) => data().students.find((s) => s.id === id);
 const writable = () => snapshot.canWrite === true;
-const toast = (message, isError = false) => { const n = document.createElement('div'); n.className=`toast ${isError?'error':''}`; n.textContent=message; $('#toasts').append(n); setTimeout(()=>n.remove(),5500); };
-const safe = fn => async (...args) => { try { return await fn(...args); } catch(e) {toast(e.message || '작업을 완료하지 못했습니다. 다시 시도해 주세요.',true);} };
-const persist = async next => { await store.save(next); };
-const change = async (key, item) => { const rows=data()[key], exists=rows.some(r=>r.id===item.id); await persist({...data(),[key]:exists?rows.map(r=>r.id===item.id?item:r):[...rows,item]}); };
-const remove = async (key,id) => { await persist({...data(),[key]:data()[key].filter(r=>r.id!==id)}); };
-const btn = (text,action,cls='secondary',attrs='') => `<button class="btn ${cls}" data-action="${action}" ${attrs}>${text}</button>`;
-const empty = (title,body='',action='') => `<div class="empty-state"><span class="empty-icon">${icon('book')}</span><h3>${title}</h3><p>${body}</p>${action}</div>`;
-const courseTime = c => c.days?.length && c.start && c.end ? `${c.days.map(d=>dayNames[d]).join('·')}요일 · ${c.start}–${c.end}` : '수업 요일과 시간을 설정해 주세요';
-const courseOptions = (selected='',all='강좌 선택') => `<option value="">${all}</option>${data().courses.map(c=>`<option value="${c.id}" ${selected===c.id?'selected':''}>${esc(c.title)}</option>`).join('')}`;
-const studentsOptions = (selected='') => `<option value="">학생 선택 (선택 사항)</option>${data().students.map(s=>`<option value="${s.id}" ${selected===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}`;
-const header = (eyebrow,title,desc,actions='') => `<div class="page-header"><div><div class="eyebrow">${eyebrow}</div><h1>${esc(title)}</h1><p class="page-description">${desc}</p></div><div class="header-actions">${actions}</div></div>`;
-const needStorage = () => {if(writable())return true; toast('Google 로그인 또는 이 기기 저장을 먼저 선택해 주세요.');return false;};
-function welcome() {return snapshot.mode==='none' && snapshot.status!=='loading' ? `<section class="welcome-panel"><div><strong>선생님, 문해와 사유에 오신 것을 환영합니다.</strong><p>Google 계정으로 로그인하면 학원 기록을 이어서 관리할 수 있어요. 이 기기에만 저장할 수도 있습니다.</p></div><div class="welcome-actions">${btn('Google 로그인','login','primary')}${btn('이 기기에 저장','local','secondary')}</div></section>`:'';}
-function routeFromHash(){const [r,id]=location.hash.slice(1).split('/'); route=['schedule','courses','students','notices','settings'].includes(r)?r:'schedule'; chosenCourse=route==='courses'?decodeURIComponent(id||''):'';chosenStudent=route==='students'?decodeURIComponent(id||''):'';search='';render();}
-window.addEventListener('hashchange',routeFromHash);
-function render(){
-  const names={schedule:'스케줄',courses:'강좌',students:'학생 관리',notices:'공지사항',settings:'설정 · 데이터 관리'};
-  $('#breadcrumb').textContent=names[route];document.title=`${names[route]} · 문해와 사유`;
-  document.querySelectorAll('[data-route]').forEach(n=>{const active=n.dataset.route===route;n.classList.toggle('active',active);active?n.setAttribute('aria-current','page'):n.removeAttribute('aria-current');});
-  const labels={loading:'불러오는 중',saving:'저장 중',error:'저장 상태 확인 필요'};
-  $('#storage-status').innerHTML=`<i class="status-dot ${snapshot.status==='error'?'error':''}"></i>${labels[snapshot.status] || (snapshot.mode==='cloud'?'계정에 저장됨':snapshot.mode==='local'?'이 기기에 저장':'로그인 전')}`;
-  $('#account-button').textContent=snapshot.user?'계정':snapshot.mode==='local'?'기기 저장 중':'로그인';
-  const views={schedule:renderSchedule,courses:renderCourses,students:renderStudents,notices:renderPosts,settings:renderSettings};
-  $('#main').innerHTML=`<div class="page">${snapshot.error?`<div class="callout error" role="alert">${esc(snapshot.error)}</div>`:''}${welcome()}${views[route]()}</div>`;
-  if(snapshot.status==='saving')document.querySelectorAll('#main input,#main select,#main [data-action],#main label.btn').forEach(n=>{n.disabled=true;n.setAttribute('aria-disabled','true');});
-}
-function scheduledFor(d){const day=parseDate(d).getDay();return [...data().courses.filter(c=>c.days?.includes(day)&&c.start&&c.end).map(c=>({id:`course:${c.id}`,title:c.title,date:d,start:c.start,end:c.end,courseId:c.id,recurring:true})),...data().events.filter(e=>e.date===d)].sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));}
-function renderSchedule(){
-  const year=month.getFullYear(), m=month.getMonth(),start=new Date(year,m,1-month.getDay());
-  const dates=Array.from({length:42},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return dateKey(d);});
-  const monthly=dates.filter(d=>parseDate(d).getMonth()===m).flatMap(scheduledFor);
-  const agenda=scheduledFor(selectedDate);
-  return header('SCHEDULE','수업과 하루를 한눈에','수업 일정부터 학원 소식까지, 차분하게 하루를 준비하세요.',btn('+ 일정 등록','event-new','primary'))+
-  `<div class="stats-grid"><div class="stat-card"><span class="stat-label">오늘의 수업</span><strong class="stat-value">${scheduledFor(dateKey()).length}<small>건</small></strong><span class="stat-foot">${prettyDate(dateKey())}</span></div><div class="stat-card"><span class="stat-label">운영 강좌</span><strong class="stat-value">${data().courses.length}<small>개</small></strong><a class="stat-foot" href="#courses">시간표 설정하기 ↗</a></div><div class="stat-card"><span class="stat-label">함께하는 학생</span><strong class="stat-value">${data().students.length}<small>명</small></strong><a class="stat-foot" href="#students">학생 기록 살펴보기 ↗</a></div><div class="stat-card"><span class="stat-label">확인할 요청</span><strong class="stat-value">${data().posts.filter(p=>p.kind!=='notice'&&p.status!=='done').length}<small>건</small></strong><a class="stat-foot" href="#notices">결제 요청 · 질문 ↗</a></div></div>
-  <div class="calendar-layout"><section class="panel calendar-panel"><div class="calendar-toolbar"><div class="month-nav">${btn('‹','month-prev','ghost','aria-label="이전 달"')}<h2>${year}년 ${m+1}월</h2>${btn('›','month-next','ghost','aria-label="다음 달"')}</div><div class="header-actions">${btn('오늘','today','secondary small')}<div class="tabs">${btn('월간','calendar-month',calendarMode==='month'?'active':'')}${btn('목록','calendar-list',calendarMode==='list'?'active':'')}</div></div></div>
-  ${calendarMode==='month'?`<div class="calendar-weekdays">${dayNames.map(n=>`<span>${n}</span>`).join('')}</div><div class="calendar-grid">${dates.map(d=>{const items=scheduledFor(d);return `<button class="calendar-day ${parseDate(d).getMonth()!==m?'muted':''} ${d===dateKey()?'today':''} ${d===selectedDate?'selected':''}" data-action="date-select" data-id="${d}" aria-label="${prettyDate(d)} 일정 ${items.length}건"><span class="day-number">${Number(d.slice(-2))}</span>${items.slice(0,2).map(e=>`<span class="event-pill" style="--course-color:${esc(course(e.courseId)?.color||'#3563e9')}">${esc(e.start)} ${esc(e.title)}</span>`).join('')}${items.length>2?`<span class="more-events">+${items.length-2}건</span>`:''}</button>`;}).join('')}</div>`:
-  `<div class="panel-body">${monthly.length?monthly.map(agendaRow).join(''):empty('이번 달 등록된 일정이 없어요','강좌의 요일·시간을 설정하면 달력에 수업이 자동으로 표시됩니다.',btn('강좌 시간표 설정','courses-go','primary'))}</div>`}</section>
-  <aside class="agenda-column"><section class="panel"><div class="panel-header"><div><span class="eyebrow">DAILY PLAN</span><h2>${prettyDate(selectedDate)}</h2></div><span class="badge blue">${agenda.length}건</span></div><div class="panel-body">${agenda.length?agenda.map(agendaRow).join(''):empty('여유로운 하루','선택한 날짜의 수업과 일정이 이곳에 표시됩니다.',btn('+ 일정 추가','event-new','secondary small',`data-id="${selectedDate}"`))}</div></section>
-  <section class="panel"><div class="panel-header"><h2>강좌 시간표</h2><a href="#courses" class="text-link">전체 보기 ↗</a></div><div class="panel-body compact">${data().courses.map((c,i)=>`<a class="mini-course" href="#courses/${c.id}"><span class="mini-course-number">0${i+1}</span><span><strong>${esc(c.title)}</strong><small>${esc(courseTime(c))}</small></span><span>›</span></a>`).join('')}</div></section></aside></div>`;
-}
-function agendaRow(e){return `<div class="agenda-item"><div class="agenda-time">${esc(e.start||'종일')}<small>${esc(e.end||'')}</small></div><div class="agenda-details"><strong>${esc(e.title)}</strong><p>${e.date?prettyDate(e.date):''}${e.recurring?' · 정규 수업':''}</p>${e.notes?`<small>${esc(e.notes)}</small>`:''}</div>${e.recurring?`<a class="icon-link" href="#courses/${e.courseId}" aria-label="${esc(e.title)} 강좌 보기">↗</a>`:btn('편집','event-edit','ghost small',`data-id="${e.id}"`)}</div>`;}
-function renderCourses(){
-  if(chosenCourse && course(chosenCourse))return renderCourseDetail(course(chosenCourse));
-  return header('COURSES','읽는 힘, 생각하는 힘','다섯 개의 강좌에서 시작하는 학생들의 성장 이야기.')+
-  `<section class="hero"><div class="hero-copy"><span class="eyebrow">문해와 사유의 배움</span><h2>깊이 읽고,<br>자신의 언어로 생각하도록.</h2><p>강좌를 선택해 수업 시간표와 학생별 학습 기록을 확인하세요.</p><div class="hero-meta"><span>${data().courses.length}개의 강좌</span><span>${data().students.length}명의 학생</span></div></div><div class="hero-art" aria-hidden="true"><div class="book-illustration"><span>文</span><span>思</span></div><div class="art-caption">LITERACY & THOUGHT</div></div></section>
-  <div class="section-header"><h2>운영 중인 강좌 <span class="count">${data().courses.length}</span></h2><span class="muted-text">강좌를 누르면 학생 목록이 열립니다</span></div><div class="course-grid">${data().courses.map((c,i)=>`<button class="course-card" data-action="course-open" data-id="${c.id}" style="--course-color:${esc(c.color||'#3563e9')}"><div class="course-card-top"><span class="course-number">CLASS 0${i+1}</span><span class="course-tag">${['논리 · 사고력','독해 · 문해력','과학 · 비문학','언어 · 기초','토론 · 세계시민'][i]||'정규 강좌'}</span></div><h2 class="course-title">${esc(c.title)}</h2><p class="course-description">${esc(c.description||['생각의 근거를 찾고 논리적으로 표현하는 수업','문장 너머의 의미를 읽고 이해하는 수업','과학 지식을 읽으며 배경지식을 넓히는 수업','정확한 언어생활을 위한 문법의 첫걸음','세계의 의제를 탐구하고 함께 토론하는 수업'][i])}</p><div class="course-time">${icon('clock')}<span>${esc(courseTime(c))}</span></div><div class="course-footer"><span class="course-count">${icon('users')}<strong>${data().students.filter(s=>s.courseIds.includes(c.id)).length}</strong>명의 학생</span><span class="arrow">${icon('arrow')}</span></div></button>`).join('')}</div>`;
-}
-function recordFor(studentId,courseId,date=recordDate){return data().records.find(r=>r.studentId===studentId&&r.courseId===courseId&&r.date===date);}
-const attendanceLabels={unmarked:'미확인',present:'출석',absent:'결석',late:'지각',excused:'공결'};
-const taskLabels={unmarked:'미확인',done:'완료',missing:'미완료'};
-function renderCourseDetail(c){const students=data().students.filter(s=>s.courseIds.includes(c.id)&&(!search||`${s.name} ${s.parentName}`.includes(search)));
-  return `<a class="back-link" href="#courses">← 전체 강좌</a>`+header('CLASSROOM',c.title,esc(courseTime(c)),btn('시간표 편집','course-edit','secondary',`data-id="${c.id}"`)+btn('+ 학생 등록','student-new','primary',`data-course="${c.id}"`))+
-  `<div class="panel"><div class="panel-header"><h2>수강 학생 <span class="count">${students.length}</span></h2><div class="header-actions"><label class="inline-field">수업일 <input type="date" id="record-date" value="${recordDate}" aria-label="출석 기록일"></label>${btn('모두 출석','attendance-all','secondary small',`data-id="${c.id}"`)}</div></div><div class="toolbar"><input class="search" id="search" type="search" placeholder="학생 이름 검색" aria-label="학생 검색" value="${esc(search)}"><span class="muted-text">학생 이름을 누르면 상세 기록으로 이동합니다.</span></div>${students.length?`<div class="table-scroll"><table class="data-table"><thead><tr><th>학생</th><th>학년</th><th>출석</th><th>과제</th><th>시험</th><th>학습 기록</th></tr></thead><tbody>${students.map(s=>{const r=recordFor(s.id,c.id)||{};return `<tr><td><a class="student-name" href="#students/${s.id}"><span class="avatar">${esc(s.name[0])}</span>${esc(s.name)}</a></td><td>${esc(s.grade||'—')}</td><td>${recordSelect(s.id,c.id,'attendance',r.attendance||'unmarked',attendanceLabels)}</td><td>${recordSelect(s.id,c.id,'homework',r.homework||'unmarked',taskLabels)}</td><td>${recordSelect(s.id,c.id,'exam',r.exam||'unmarked',taskLabels)}</td><td><a class="text-link" href="#students/${s.id}">피드백 · 첨삭 ↗</a></td></tr>`;}).join('')}</tbody></table></div>`:empty(search?'검색 결과가 없어요':'첫 번째 학생을 등록해 주세요','학생의 출석, 과제와 시험, 피드백을 강좌별로 기록할 수 있어요.',btn('+ 학생 등록','student-new','primary',`data-course="${c.id}"`))}</div>`;
-}
-function recordSelect(sid,cid,field,value,options){return `<select class="record-select ${value}" data-record-student="${sid}" data-record-course="${cid}" data-record-field="${field}" aria-label="${esc(student(sid)?.name)} ${field==='attendance'?'출석':field==='homework'?'과제':'시험'}">${Object.entries(options).map(([v,n])=>`<option value="${v}" ${value===v?'selected':''}>${n}</option>`).join('')}</select>`;}
-function renderStudents(){if(chosenStudent&&student(chosenStudent))return renderStudentDetail(student(chosenStudent));const students=data().students.filter(s=>(!filterCourse||s.courseIds.includes(filterCourse))&&(!search||`${s.name} ${s.grade} ${s.parentName} ${s.parentPhone}`.includes(search)));
-  return header('STUDENTS','성장을 기록하는 공간','학생 한 명 한 명의 배움과 학부모에게 전할 이야기를 모아두세요.',btn('+ 학생 등록','student-new','primary'))+
-  `<div class="toolbar"><input class="search" id="search" type="search" value="${esc(search)}" placeholder="학생 이름, 학년, 학부모 검색" aria-label="학생 검색"><select id="course-filter" aria-label="강좌 필터">${courseOptions(filterCourse,'전체 강좌')}</select><span class="muted-text">전체 ${students.length}명</span></div><section class="panel">${students.length?`<div class="student-list">${students.map(s=>`<a class="student-row" href="#students/${s.id}"><span class="avatar">${esc(s.name[0])}</span><div class="student-info"><strong>${esc(s.name)}</strong><span>${esc(s.grade||'학년 미입력')} · ${esc(s.parentName||'학부모 미입력')}</span></div><div class="student-meta">${s.courseIds.map(id=>`<span class="badge blue">${esc(course(id)?.title||'')}</span>`).join('')}</div><span class="arrow">↗</span></a>`).join('')}</div>`:empty(search?'검색 결과가 없어요':'아직 등록된 학생이 없어요','학생을 등록하고 강좌에 연결하면, 모든 학습 기록이 한 곳에 모입니다.',btn('첫 학생 등록하기','student-new','primary'))}</section>`;
-}
-function selectedRecordCourse(s){return s.courseIds.includes(chosenCourse)?chosenCourse:s.courseIds[0]||'';}
-function renderStudentDetail(s){const cid=selectedRecordCourse(s),r=recordFor(s.id,cid)||{},records=data().records.filter(r=>r.studentId===s.id).sort((a,b)=>b.date.localeCompare(a.date));const tabs={learning:'출석 · 과제 · 시험',feedback:'학부모 피드백',attachments:'첨삭 파일',loans:'도서 대여'};
-  return `<a class="back-link" href="#students">← 학생 목록</a>`+header('STUDENT RECORD',s.name,`${esc(s.grade||'학년 미입력')} · ${esc(s.parentName||'학부모 미입력')}${s.parentPhone?' · '+esc(s.parentPhone):''}`,btn('학생 정보 편집','student-edit','secondary',`data-id="${s.id}"`))+
-  `<div class="detail-header"><div class="student-meta">${s.courseIds.map(id=>`<a class="badge blue" href="#courses/${id}">${esc(course(id)?.title||'')}</a>`).join('')}</div>${s.notes?`<p class="muted-text">${esc(s.notes)}</p>`:''}</div><div class="detail-tabs tabs">${Object.entries(tabs).map(([k,v])=>btn(v,'student-tab',studentTab===k?'active':'',`data-id="${k}"`)).join('')}</div>`+
-  (studentTab==='learning'?`<section class="panel"><div class="panel-header"><h2>수업별 학습 체크</h2><input type="date" id="record-date" value="${recordDate}" aria-label="학습 기록일"></div><div class="panel-body"><label class="field">강좌<select id="record-course">${s.courseIds.map(id=>`<option value="${id}" ${cid===id?'selected':''}>${esc(course(id)?.title)}</option>`).join('')}</select></label>${cid?`<div class="check-grid"><div class="check-card"><span>출석 여부</span>${recordSelect(s.id,cid,'attendance',r.attendance||'unmarked',attendanceLabels)}</div><div class="check-card"><span>과제 확인</span>${recordSelect(s.id,cid,'homework',r.homework||'unmarked',taskLabels)}</div><div class="check-card"><span>시험 응시</span>${recordSelect(s.id,cid,'exam',r.exam||'unmarked',taskLabels)}</div><div class="check-card"><span>시험 점수 · 메모</span><input type="text" maxlength="100" data-score-student="${s.id}" data-score-course="${cid}" value="${esc(r.examScore||'')}" placeholder="예: 85점 / 100점" aria-label="시험 점수"></div></div><p class="muted-text">항목을 변경하면 선택한 날짜와 강좌에 자동 저장됩니다.</p>`:empty('수강 강좌를 먼저 선택해 주세요','학생 정보 편집에서 강좌를 연결할 수 있습니다.')}</div></section><section class="panel"><div class="panel-header"><h2>최근 학습 기록</h2></div>${records.length?`<div class="table-scroll"><table class="data-table"><thead><tr><th>수업일</th><th>강좌</th><th>출석</th><th>과제</th><th>시험</th><th>점수</th></tr></thead><tbody>${records.slice(0,40).map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(course(r.courseId)?.title||'')}</td><td>${attendanceLabels[r.attendance]||'미확인'}</td><td>${taskLabels[r.homework]||'미확인'}</td><td>${taskLabels[r.exam]||'미확인'}</td><td>${esc(r.examScore||'—')}</td></tr>`).join('')}</tbody></table></div>`:empty('아직 학습 기록이 없어요','위에서 오늘의 출석과 학습 상태를 체크해 주세요.')}</section>`:
-  studentTab==='feedback'?`<section class="panel"><div class="panel-header"><div><h2>학부모에게 전할 이야기</h2><p class="muted-text">피드백을 기록하고 복사해 학부모에게 직접 전달하세요.</p></div>${btn('+ 피드백 작성','feedback-new','primary',`data-id="${s.id}"`)}</div><div class="panel-body">${records.filter(r=>r.feedback).length?records.filter(r=>r.feedback).map(r=>`<article class="feedback-card"><div class="post-meta"><span>${prettyDate(r.date)}</span><span>${esc(course(r.courseId)?.title||'')}</span><span class="badge ${r.feedbackSent?'green':'amber'}">${r.feedbackSent?'전달 완료':'전달 전'}</span></div><p class="post-body">${esc(r.feedback)}</p><div class="header-actions">${btn('내용 복사','feedback-copy','secondary small',`data-id="${r.id}"`)}${btn('수정','feedback-edit','ghost small',`data-id="${r.id}"`)}${btn(r.feedbackSent?'전달 전으로':'전달 완료 표시','feedback-sent','ghost small',`data-id="${r.id}"`)}</div></article>`).join(''):empty('작은 변화도 좋은 피드백이 됩니다','수업에서 발견한 강점, 보완할 점과 다음 학습 방향을 남겨보세요.')}</div></section>`:
-  studentTab==='attachments'?`<section class="panel"><div class="panel-header"><div><h2>학생별 첨삭 보관함</h2><p class="muted-text">PDF · PNG · JPG, 파일당 최대 5MB</p></div><label class="btn primary" for="attachment-input">+ 파일 추가</label><input type="file" id="attachment-input" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden></div><div class="panel-body">${data().attachments.filter(a=>a.studentId===s.id).length?`<div class="attachment-list">${data().attachments.filter(a=>a.studentId===s.id).map(a=>`<div class="attachment-row"><span class="file-icon">${icon('file')}</span><div class="student-info"><strong>${esc(a.name)}</strong><span>${(a.size/1024/1024).toFixed(2)} MB · ${esc(a.createdAt?.slice(0,10)||'')}</span></div>${btn('내려받기','attachment-open','secondary small',`data-id="${a.id}"`)}${btn('삭제','attachment-delete','ghost small',`data-id="${a.id}"`)}</div>`).join('')}</div>`:empty('첨삭 파일을 차곡차곡 모아보세요','학생의 글과 선생님의 첨삭 파일을 원본 형식으로 보관합니다.')}</div></section>`:
-  `<section class="panel"><div class="panel-header"><h2>빌리고, 읽고, 돌려준 책</h2>${btn('+ 도서 대여','loan-new','primary',`data-id="${s.id}"`)}</div><div class="panel-body">${data().loans.filter(l=>l.studentId===s.id).length?data().loans.filter(l=>l.studentId===s.id).sort((a,b)=>b.borrowedAt.localeCompare(a.borrowedAt)).map(l=>`<div class="loan-row"><span class="file-icon">${icon('book')}</span><div class="student-info"><strong>${esc(l.title)}</strong><span>대여 ${esc(l.borrowedAt)}${l.dueAt?' · 반납 예정 '+esc(l.dueAt):''}${l.returnedAt?' · 반납 '+esc(l.returnedAt):''}</span></div><span class="badge ${l.returnedAt?'green':l.dueAt&&l.dueAt<dateKey()?'red':'blue'}">${l.returnedAt?'반납 완료':l.dueAt&&l.dueAt<dateKey()?'반납 지연':'대여 중'}</span>${btn(l.returnedAt?'반납 취소':'반납 확인','loan-return','secondary small',`data-id="${l.id}"`)}${btn('편집','loan-edit','ghost small',`data-id="${l.id}"`)}</div>`).join(''):empty('아직 대여한 책이 없어요','도서명과 대여일, 반납 예정일을 기록해 관리하세요.')}</div></section>`);
-}
-function renderPosts(){const labels={notice:'학원 공지',payment:'결제 요청',question:'질문'},posts=data().posts.filter(p=>(postKind==='all'||p.kind===postKind)&&(!search||`${p.title} ${p.body}`.includes(search))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||(b.createdAt||'').localeCompare(a.createdAt||''));return header('NOTICE BOARD','전하고 싶은 이야기','학원 공지부터 수강료 요청, 학부모 질문까지 한 곳에서 관리하세요.',btn('+ 글 작성','post-new','primary'))+`<div class="toolbar"><div class="tabs">${Object.entries({all:'전체',...labels}).map(([k,v])=>btn(v,'post-filter',postKind===k?'active':'',`data-id="${k}"`)).join('')}</div><input id="search" class="search" type="search" value="${esc(search)}" placeholder="제목, 내용 검색" aria-label="공지 검색"></div><div class="post-list">${posts.length?posts.map(p=>`<article class="panel post-card"><div class="post-meta"><span class="badge ${p.kind==='payment'?'amber':p.kind==='question'?'blue':'green'}">${labels[p.kind]}</span>${p.pinned?'<span>고정 공지</span>':''}<span>${esc(p.createdAt?.slice(0,10)||'')}</span><span>${esc(course(p.courseId)?.title||'전체 강좌')}</span>${p.studentId?`<a href="#students/${p.studentId}">${esc(student(p.studentId)?.name||'')}</a>`:''}</div><div class="post-heading"><h2 class="post-title">${esc(p.title)}</h2>${p.kind!=='notice'?`<span class="badge ${p.status==='done'?'green':'amber'}">${p.status==='done'?(p.kind==='payment'?'입금 확인':'답변 완료'):'확인 대기'}</span>`:''}</div>${p.kind==='payment'?`<div class="payment-summary">${Number(p.amount||0).toLocaleString('ko-KR')}<small>원</small>${p.dueDate?`<span>납부 기한 ${esc(p.dueDate)}</span>`:''}</div>`:''}<p class="post-body">${esc(p.body)}</p><div class="header-actions">${btn('내용 복사','post-copy','secondary small',`data-id="${p.id}"`)}${btn('수정','post-edit','ghost small',`data-id="${p.id}"`)}${p.kind!=='notice'?btn(p.status==='done'?'미완료로 변경':p.kind==='payment'?'입금 확인':'답변 완료','post-done','ghost small',`data-id="${p.id}"`):''}${btn('삭제','post-delete','ghost small',`data-id="${p.id}"`)}</div></article>`).join(''):empty('첫 소식을 작성해 주세요','공지사항, 결제 요청, 질문을 유형별로 나눠 기록할 수 있습니다.',btn('+ 글 작성','post-new','primary'))}</div>`;}
-function renderSettings(){const bytes=data().attachments.reduce((n,a)=>n+a.size,0);return header('WORKSPACE','설정 · 데이터 관리','선생님 혼자 사용하는 학원 관리 공간입니다.')+`<div class="settings-grid"><section class="panel"><div class="panel-header"><h2>저장과 계정</h2></div><div class="panel-body"><dl class="info-list"><dt>저장 방식</dt><dd>${snapshot.mode==='cloud'?'Google 계정 · Firestore':snapshot.mode==='local'?'현재 브라우저 · 이 기기에만 저장':'아직 선택하지 않음'}</dd><dt>계정</dt><dd>${esc(snapshot.user?.email||'로그인하지 않음')}</dd><dt>첨삭 파일</dt><dd>${data().attachments.length}개 · ${(bytes/1024/1024).toFixed(2)} MB / 80 MB</dd></dl><div class="header-actions">${snapshot.user?btn('로그아웃','logout','secondary'):btn('Google 로그인','login','primary')}${snapshot.mode!=='local'?btn('이 기기 저장 열기','local','secondary'):btn('저장 모드 나가기','logout','secondary')}</div><p class="muted-text">이 기기 저장은 브라우저 데이터를 지우면 사라질 수 있습니다. 기기 저장 자료와 계정 자료는 자동으로 합쳐지지 않습니다.</p></div></section><section class="panel"><div class="panel-header"><h2>자료 백업 · 복원</h2></div><div class="panel-body"><p>학생 정보, 수업 기록, 공지와 첨삭 파일을 백업해 안전하게 보관하세요.</p><div class="header-actions">${btn('백업 내려받기','backup','primary')}<label class="btn secondary" for="import-input">기기 백업 복원</label><input type="file" id="import-input" accept="application/json,.json" hidden></div><p class="muted-text">복원은 이 기기 저장 모드에서 지원합니다. 백업 파일에는 학생 개인정보가 포함됩니다. 개인 공간에 보관해 주세요.</p></div></section><section class="panel"><div class="panel-header"><h2>1인 운영 · 무료 범위</h2></div><div class="panel-body"><div class="callout">유료 전환이나 결제 기능을 추가하지 않았습니다.</div><p>파일은 최대 5MB, 첨삭 보관함은 합계 80MB로 제한합니다. 자동 동기화 반복 호출과 유료 파일 저장소를 사용하지 않습니다.</p><p class="muted-text">서비스 제공업체의 무료 사용량 한도에 도달하면 저장을 멈추고 알려드립니다. 계정의 실제 요금제는 제공업체 콘솔에서 확인할 수 있습니다.</p><p class="muted-text">피드백과 결제 요청은 기록·복사용이며 문자 발송이나 실제 결제 처리는 하지 않습니다. 학부모에게 전달할 내용은 복사 후 직접 보내주세요.</p></div></section></div>`;}
+const toast = (message, isError = false) => {
+  if (isError && $('#editor').open) {
+    const el = $('#dialog-error');
+    el.textContent = message;
+    el.hidden = false;
+    return;
+  }
+  const n = document.createElement('div');
+  n.className = `toast ${isError ? 'error' : ''}`;
+  n.textContent = message;
+  $('#toasts').append(n);
+  setTimeout(() => n.remove(), 2600);
+};
+const safe =
+  (fn) =>
+  async (...args) => {
+    try {
+      return await fn(...args);
+    } catch (e) {
+      toast(e.message || '작업을 완료하지 못했습니다. 다시 시도해 주세요.', true);
+    }
+  };
+const persist = async (next) => {
+  await store.save(next);
+};
+const change = async (key, item) => {
+  const rows = data()[key],
+    exists = rows.some((r) => r.id === item.id);
+  await persist({
+    ...data(),
+    [key]: exists ? rows.map((r) => (r.id === item.id ? item : r)) : [...rows, item],
+  });
+};
+const remove = async (key, id) => {
+  await persist({ ...data(), [key]: data()[key].filter((r) => r.id !== id) });
+};
+const btn = (text, action, cls = 'secondary', attrs = '') =>
+  `<button class="btn ${cls}" data-action="${action}" ${attrs}>${text}</button>`;
+const empty = (title, body = '', action = '') =>
+  `<div class="empty-state">${esc(title)}${body ? `<p>${esc(body)}</p>` : ''}${action}</div>`;
+const courseTime = (c) =>
+  c.days?.length && c.start
+    ? `${c.days.map((d) => dayNames[d]).join('·')} ${c.start}${c.end ? '–' + c.end : ''}`
+    : '시간 미정';
+const courseOptions = (selected = '', all = '강좌 선택') =>
+  `<option value="">${all}</option>${data()
+    .courses.map(
+      (c) => `<option value="${c.id}" ${selected === c.id ? 'selected' : ''}>${esc(c.title)}</option>`,
+    )
+    .join('')}`;
+const studentsOptions = (selected = '') =>
+  `<option value="">학생 선택 (선택 사항)</option>${data()
+    .students.map(
+      (s) => `<option value="${s.id}" ${selected === s.id ? 'selected' : ''}>${esc(s.name)}</option>`,
+    )
+    .join('')}`;
+const header = (title, actions = '', meta = '') =>
+  `<div class="page-header"><div class="title-group"><h1>${esc(title)}</h1>${meta}</div>${actions ? `<div class="header-actions">${actions}</div>` : ''}</div>`;
+const needStorage = () => {
+  if (writable()) return true;
+  toast('Google 계정으로 로그인해 주세요.');
+  return false;
+};
+const pages = {
+  schedule: '스케줄',
+  courses: '강좌',
+  students: '학생 관리',
+  notices: '공지사항',
+  settings: '설정',
+};
 
-function field(label,name,value='',type='text',attrs=''){return `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;}
-function area(label,name,value='',attrs=''){return `<label class="field span-2">${label}<textarea name="${name}" rows="4" ${attrs}>${esc(value)}</textarea></label>`;}
-function openDialog(title,body,onSave,submit='저장하기'){if(!needStorage())return;$('#dialog-title').textContent=title;$('#dialog-body').innerHTML=`<div class="form-grid">${body}</div>`;$('#dialog-submit').textContent=submit;dialogSave=onSave;$('#editor').showModal();}
-function closeDialog(){$('#editor').close();dialogSave=null;}
-function editCourse(id){const c=course(id);openDialog('강좌 시간표 편집',`<div class="field span-2"><span>강좌명</span><strong>${esc(c.title)}</strong></div><fieldset class="field span-2"><legend>수업 요일</legend><div class="checkbox-group">${dayNames.map((n,i)=>`<label><input type="checkbox" name="days" value="${i}" ${c.days?.includes(i)?'checked':''}>${n}</label>`).join('')}</div></fieldset>`+field('시작 시간','start',c.start,'time')+field('종료 시간','end',c.end,'time')+area('강좌 소개','description',c.description,'maxlength="600"')+'<p class="muted-text span-2">요일과 시간을 모두 비우면 시간표 미정으로 저장됩니다.</p>',async f=>{const days=f.getAll('days').map(Number),start=f.get('start'),end=f.get('end');if(days.length||start||end){if(!days.length||!start||!end)throw new Error('수업 요일과 시작·종료 시간을 함께 설정해 주세요.');if(end<=start)throw new Error('종료 시간은 시작 시간 이후로 설정해 주세요.');}await change('courses',{...c,days,start,end,description:f.get('description').trim()});});}
-function editStudent(id='',cid=''){const s=student(id)||{id:uid(),name:'',grade:'',parentName:'',parentPhone:'',courseIds:cid?[cid]:[],notes:''};openDialog(id?'학생 정보 편집':'새 학생 등록',field('학생 이름 *','name',s.name,'text','required maxlength="60"')+field('학년','grade',s.grade,'text','placeholder="예: 예비초5" maxlength="40"')+field('학부모 성함','parentName',s.parentName,'text','maxlength="60"')+field('학부모 연락처','parentPhone',s.parentPhone,'tel','maxlength="30"')+`<fieldset class="field span-2"><legend>수강 강좌 *</legend><div class="checkbox-group vertical">${data().courses.map(c=>`<label><input name="courseIds" type="checkbox" value="${c.id}" ${s.courseIds.includes(c.id)?'checked':''}>${esc(c.title)}</label>`).join('')}</div></fieldset>`+area('학생 메모','notes',s.notes,'maxlength="2000"'),async f=>{const courseIds=f.getAll('courseIds');if(!courseIds.length)throw new Error('수강 강좌를 하나 이상 선택해 주세요.');const name=f.get('name').trim();if(!name)throw new Error('학생 이름을 입력해 주세요.');await change('students',{...s,name,grade:f.get('grade').trim(),parentName:f.get('parentName').trim(),parentPhone:f.get('parentPhone').trim(),courseIds,notes:f.get('notes').trim()});});}
-function editEvent(id='',date=''){const e=data().events.find(x=>x.id===id)||{id:uid(),title:'',date:date||selectedDate,start:'',end:'',courseId:'',notes:''};openDialog(id?'일정 편집':'새 일정 등록',field('일정 제목 *','title',e.title,'text','required maxlength="120"')+field('날짜 *','date',e.date,'date','required')+field('시작 시간','start',e.start,'time')+field('종료 시간','end',e.end,'time')+`<label class="field span-2">연결 강좌<select name="courseId">${courseOptions(e.courseId,'학원 전체 일정')}</select></label>`+area('메모','notes',e.notes,'maxlength="2000"')+(id?`<div class="span-2">${btn('일정 삭제','event-delete','danger small',`data-id="${id}" type="button"`)}</div>`:''),async f=>{if(f.get('end')&&f.get('end')<=f.get('start'))throw new Error('종료 시간을 확인해 주세요.');const title=f.get('title').trim();if(!title)throw new Error('제목을 입력해 주세요.');await change('events',{...e,...Object.fromEntries(f),title});});}
-function editFeedback(id='',sid=''){const old=data().records.find(r=>r.id===id);const s=student(old?.studentId||sid);const r=old||{id:uid(),studentId:s.id,courseId:s.courseIds[0],date:recordDate,attendance:'unmarked',homework:'unmarked',exam:'unmarked',examScore:'',feedback:'',feedbackSent:false};openDialog('학부모 피드백',field('수업일 *','date',r.date,'date','required')+`<label class="field">강좌<select name="courseId" required>${s.courseIds.map(cid=>`<option value="${cid}" ${r.courseId===cid?'selected':''}>${esc(course(cid)?.title)}</option>`).join('')}</select></label>`+area('학부모에게 전할 피드백 *','feedback',r.feedback,'required maxlength="10000" placeholder="오늘 수업에서 잘한 점, 보완할 점, 다음 학습 방향을 적어주세요."'),async f=>{const existing=recordFor(s.id,f.get('courseId'),f.get('date'));if(old&&existing&&existing.id!==old.id)throw new Error('해당 날짜와 강좌에 기록이 있습니다. 기존 기록을 편집해 주세요.');const base=existing||r;const feedback=f.get('feedback').trim();if(!feedback)throw new Error('피드백 내용을 입력해 주세요.');await change('records',{...base,date:f.get('date'),courseId:f.get('courseId'),feedback,feedbackSent:false});});}
-function editLoan(id='',sid=''){const l=data().loans.find(x=>x.id===id)||{id:uid(),studentId:sid,title:'',borrowedAt:dateKey(),dueAt:'',returnedAt:''};openDialog(id?'도서 대여 편집':'도서 대여 등록',field('도서명 *','title',l.title,'text','required maxlength="200"')+field('대여일 *','borrowedAt',l.borrowedAt,'date','required')+field('반납 예정일','dueAt',l.dueAt,'date')+field('반납일','returnedAt',l.returnedAt,'date'),async f=>{if(f.get('dueAt')&&f.get('dueAt')<f.get('borrowedAt'))throw new Error('반납 예정일은 대여일 이후여야 합니다.');if(f.get('returnedAt')&&f.get('returnedAt')<f.get('borrowedAt'))throw new Error('반납일은 대여일 이후여야 합니다.');const title=f.get('title').trim();if(!title)throw new Error('도서명을 입력해 주세요.');await change('loans',{...l,...Object.fromEntries(f),title});});}
-function editPost(id=''){const p=data().posts.find(x=>x.id===id)||{id:uid(),kind:postKind==='all'?'notice':postKind,title:'',body:'',courseId:'',studentId:'',dueDate:'',amount:0,status:'open',pinned:false,createdAt:new Date().toISOString()};openDialog(id?'게시글 편집':'새 글 작성',`<label class="field">글 유형<select name="kind" id="post-kind">${Object.entries({notice:'학원 공지',payment:'결제 요청',question:'질문'}).map(([k,v])=>`<option value="${k}" ${p.kind===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="field">강좌<select name="courseId">${courseOptions(p.courseId,'전체 강좌')}</select></label>`+`<label class="field span-2">제목 *<input name="title" value="${esc(p.title)}" required maxlength="200"></label><label class="field span-2">학생 연결<select name="studentId">${studentsOptions(p.studentId)}</select></label>`+`<div class="form-grid span-2" id="payment-fields" ${p.kind!=='payment'?'hidden':''}>${field('요청 금액 (원) *','amount',p.amount,'number','min="0" max="100000000" step="1"')}${field('납부 기한','dueDate',p.dueDate,'date')}</div>`+area('내용 *','body',p.body,'required maxlength="20000"')+`<label class="checkbox-group span-2"><input name="pinned" type="checkbox" ${p.pinned?'checked':''}>상단에 고정</label>`,async f=>{if(f.get('kind')==='payment'&&(!Number.isSafeInteger(Number(f.get('amount')))||Number(f.get('amount'))<=0))throw new Error('결제 요청 금액을 입력해 주세요.');const title=f.get('title').trim(),body=f.get('body').trim();if(!title||!body)throw new Error('제목과 내용을 입력해 주세요.');await change('posts',{...p,...Object.fromEntries(f),title,body,amount:f.get('kind')==='payment'?Number(f.get('amount')):0,pinned:f.has('pinned')});});}
-function confirmDelete(title,action){openDialog('삭제 확인',`<p class="span-2">${esc(title)} 삭제하시겠어요? 삭제 전에 필요한 내용은 백업해 주세요.</p>`,action,'삭제하기');}
-async function updateRecord(sid,cid,field,value){if(!needStorage()){render();return;}const r=recordFor(sid,cid)||{id:uid(),studentId:sid,courseId:cid,date:recordDate,attendance:'unmarked',homework:'unmarked',exam:'unmarked',examScore:'',feedback:'',feedbackSent:false};await change('records',{...r,[field]:value});}
-const copy = async text => {await navigator.clipboard.writeText(text);toast('복사했습니다. 학부모에게 직접 전달해 주세요.');};
+let sharedPosts = [],
+  books = [],
+  boardToken = 0,
+  boardStatus = '',
+  boardError = '';
+const accountKey = (s) => s.user?.uid || s.mode;
+async function refreshBoard() {
+  if (route !== 'notices' || snapshot.mode !== 'cloud' || !snapshot.canWrite) return;
+  const token = ++boardToken;
+  boardStatus = 'loading';
+  boardError = '';
+  render();
+  const library = postKind === 'library';
+  try {
+    const list = await store.getBoard(library ? 'academyLibrary' : 'academyNotices');
+    if (token !== boardToken) return;
+    if (library) books = list;
+    else sharedPosts = list;
+  } catch (e) {
+    if (token === boardToken) boardError = e.message;
+  } finally {
+    if (token === boardToken) {
+      boardStatus = '';
+      render();
+    }
+  }
+}
+function routeFromHash() {
+  const [page, id, tab, cid] = location.hash.slice(1).split('/');
+  const previous = route,
+    previousKind = postKind;
+  route = Object.hasOwn(pages, page) ? page : 'schedule';
+  chosenCourse = route === 'courses' ? id || '' : route === 'students' ? cid || '' : '';
+  chosenStudent = route === 'students' ? id || '' : '';
+  studentTab = ['feedback', 'loans', 'attachments'].includes(tab) ? tab : 'learning';
+  search = '';
+  postKind = route === 'notices' && ['library', 'payment', 'notice', 'question'].includes(id) ? id : 'all';
+  render();
+  if (route === 'notices' && (previous !== route || (previousKind === 'library') !== (postKind === 'library')))
+    refreshBoard();
+  if (previous !== 'courses' || route !== 'courses') window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', routeFromHash);
+function render() {
+  document.title = `${pages[route]} · 문해와 사유`;
+  document.querySelectorAll('[data-route]').forEach((n) => {
+    const active = n.dataset.route === route;
+    n.classList.toggle('active', active);
+    active ? n.setAttribute('aria-current', 'page') : n.removeAttribute('aria-current');
+  });
+  const labels = { loading: '불러오는 중', saving: '저장 중', error: '저장 확인 필요' };
+  const status = $('#storage-status');
+  const ready = snapshot.mode !== 'none';
+  status.hidden = !ready && !labels[snapshot.status];
+  status.dataset.state = snapshot.status;
+  status.textContent = labels[snapshot.status] || (snapshot.mode === 'cloud' ? '계정에 저장됨' : '기기 저장');
+  $('.masthead').hidden = !ready;
+  $('#main').classList.toggle('gate', !ready);
+  if (!ready) {
+    const waiting = snapshot.status === 'loading';
+    $('#main').innerHTML =
+      `<section class="login-panel panel"><img src="/munsayu.avif" alt="문해와 사유" width="800" height="172">
+     ${snapshot.error ? `<p class="callout" role="alert">${esc(snapshot.error)}</p>` : ''}
+     ${waiting ? '<p class="muted-text" role="status">로그인 확인 중</p>' : btn('Google 계정으로 로그인', 'login', 'primary') + (previewOnly ? btn('이 기기에 저장', 'local', 'ghost') : '')}</section>`;
+    return;
+  }
+  const views = {
+    schedule: renderSchedule,
+    courses: renderCourses,
+    students: () =>
+      records.students({ chosenStudent, chosenCourse, filterCourse, search, studentTab, recordDate }),
+    notices: () =>
+      records.posts({
+        postKind,
+        search,
+        books,
+        sharedPosts,
+        accountId: snapshot.user?.uid,
+        loading: boardStatus === 'loading',
+        error: boardError,
+      }),
+    settings: () => records.settings({ snapshot }),
+  };
+  $('#main').innerHTML =
+    (snapshot.error ? `<div class="callout error" role="alert">${esc(snapshot.error)}</div>` : '') +
+    views[route]();
+  if (snapshot.status === 'saving')
+    document.querySelectorAll('#main input,#main select,#main [data-action],#main label.btn').forEach((n) => {
+      n.disabled = true;
+      n.setAttribute('aria-disabled', 'true');
+    });
+}
+function scheduledFor(d) {
+  const day = parseDate(d).getDay();
+  return [
+    ...data()
+      .courses.filter((c) => c.days?.includes(day) && c.start && (!c.startDate || d >= c.startDate))
+      .map((c) => ({
+        id: `course:${c.id}`,
+        title: c.title,
+        date: d,
+        start: c.start,
+        end: c.end,
+        courseId: c.id,
+        recurring: true,
+      })),
+    ...data().events.filter((e) => e.date === d),
+  ].sort((a, b) => (a.start || '99').localeCompare(b.start || '99'));
+}
+const subjects = ['logic', 'book', 'atom', 'pen', 'globe'];
+function courseColor(id) {
+  const index = data().courses.findIndex((c) => c.id === id);
+  return ['#365f99', '#267f92', '#6165a5', '#417f6a', '#456b86'][index] || '#bf662f';
+}
+function moveMonth(step) {
+  month = new Date(month.getFullYear(), month.getMonth() + step, 1);
+  const today = new Date();
+  selectedDate =
+    today.getFullYear() === month.getFullYear() && today.getMonth() === month.getMonth()
+      ? dateKey(today)
+      : dateKey(month);
+  render();
+}
+function selectDate(d) {
+  selectedDate = d;
+  const target = parseDate(d);
+  month = new Date(target.getFullYear(), target.getMonth(), 1);
+  render();
+}
+function renderSchedule() {
+  const year = month.getFullYear(),
+    m = month.getMonth(),
+    first = month.getDay();
+  const weeks = Math.ceil((first + new Date(year, m + 1, 0).getDate()) / 7);
+  const dates = Array.from({ length: weeks * 7 }, (_, i) => dateKey(new Date(year, m, i + 1 - first)));
+  const today = dateKey(),
+    agenda = scheduledFor(selectedDate);
+  const switcher = `<div class="segment">${btn(icon('calendar') + '월간', 'calendar-month', calendarMode === 'month' ? 'active' : '', `aria-pressed="${calendarMode === 'month'}"`)}${btn(icon('list') + '목록', 'calendar-list', calendarMode === 'list' ? 'active' : '', `aria-pressed="${calendarMode === 'list'}"`)}</div>`;
+  const tools = `<div class="page-header planner-head"><div class="title-group"><h1>${year}년 ${m + 1}월</h1><div class="month-controls">
+    ${btn(icon('prev'), 'month-prev', 'ghost', 'aria-label="이전 달"')}${btn(icon('next'), 'month-next', 'ghost', 'aria-label="다음 달"')}
+    ${btn('오늘', 'today', 'secondary small')}</div></div><div class="header-actions">${switcher}${btn(icon('plus') + '일정 등록', 'event-new', 'primary')}</div></div>`;
+  const calendar =
+    calendarMode === 'month'
+      ? `<section class="panel calendar-panel" aria-label="월간 일정">
+   <div class="weekdays">${dayNames.map((n) => `<span>${n}</span>`).join('')}</div>
+   <div class="days" style="--weeks:${weeks}">${dates
+     .map((d) => {
+       const items = scheduledFor(d),
+         day = parseDate(d);
+       return `<button class="day ${day.getMonth() !== m ? 'outside' : ''} ${today === d ? 'today' : ''}" data-action="date-select" data-id="${d}" aria-pressed="${d === selectedDate}" aria-label="${prettyDate(d)}, 일정 ${items.length}건">
+     <span class="date-num">${day.getDate()}</span><span class="chips">${items
+       .slice(0, 2)
+       .map((e) => `<span class="chip" style="--ink:${courseColor(e.courseId)}">${esc(e.title)}</span>`)
+       .join('')}${items.length > 2 ? `<small>+${items.length - 2}</small>` : ''}</span></button>`;
+     })
+     .join('')}</div></section>`
+      : monthlyList(dates, m);
+  return (
+    tools +
+    `<div class="planner">${calendar}<aside class="agenda">
+   <section class="panel"><div class="panel-header"><h2>${prettyDate(selectedDate)}</h2>${btn(icon('plus'), 'event-new', 'ghost', `data-id="${selectedDate}" aria-label="선택일 일정 추가"`)}</div>
+     ${agenda.length ? agenda.map(agendaRow).join('') : empty('등록된 일정이 없습니다.')}</section>
+   <section class="panel"><div class="panel-header"><h2>강좌 시간표</h2><a href="#courses" class="text-link" aria-label="강좌 보기">${icon('arrow')}</a></div><div class="timetable">
+   ${data()
+     .courses.map(
+       (c) =>
+         `<a href="#courses/${c.id}" style="--ink:${courseColor(c.id)}"><strong>${esc(c.title)}</strong><span>${esc(courseTime(c))}</span></a>`,
+     )
+     .join('')}
+   </div></section></aside></div>`
+  );
+}
+function monthlyList(dates, m) {
+  const groups = dates
+    .filter((d) => parseDate(d).getMonth() === m)
+    .map((d) => ({ d, items: scheduledFor(d) }))
+    .filter((group) => group.items.length);
+  return `<section class="panel month-list" aria-label="월간 목록">${groups.length ? groups.map(({ d, items }) => `<div class="list-day"><button data-action="date-select" data-id="${d}" aria-pressed="${selectedDate === d}">${prettyDate(d)}</button><div>${items.map(agendaRow).join('')}</div></div>`).join('') : empty('이번 달 일정이 없습니다.')}</section>`;
+}
+function agendaRow(e) {
+  const content = `<span class="event-time">${e.start ? esc(e.start) + (e.end ? '–' + esc(e.end) : '') : '종일'}</span><span class="event-name">${esc(e.title)}${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</span>${icon(e.recurring ? 'next' : 'edit')}`;
+  const attrs = `class="agenda-item" style="--ink:${courseColor(e.courseId)}"`;
+  return e.recurring
+    ? `<a ${attrs} href="#courses/${e.courseId}" data-action="class-day" data-id="${e.date}">${content}</a>`
+    : `<button ${attrs} data-action="event-edit" data-id="${e.id}">${content}</button>`;
+}
 
-document.addEventListener('click',safe(async e=>{const b=e.target.closest('[data-action]');if(!b)return;const {action,id,course:cid}=b.dataset;const actions={
-  'login':()=>store.login(),'local':()=>store.useLocal(),'logout':()=>store.logout(),'account':()=>{location.hash='#settings';},'settings':()=>{location.hash='#settings';},'close-dialog':closeDialog,'courses-go':()=>{location.hash='#courses';},
-  'course-open':()=>{location.hash=`#courses/${id}`;},'course-edit':()=>editCourse(id),'student-new':()=>editStudent('',cid),'student-edit':()=>editStudent(id),'student-tab':()=>{studentTab=id;render();},
-  'month-prev':()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);render();},'month-next':()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);render();},'today':()=>{month=new Date(new Date().getFullYear(),new Date().getMonth(),1);selectedDate=dateKey();render();},'calendar-month':()=>{calendarMode='month';render();},'calendar-list':()=>{calendarMode='list';render();},'date-select':()=>{selectedDate=id;render();},
-  'event-new':()=>editEvent('',id),'event-edit':()=>editEvent(id),'event-delete':()=>{closeDialog();confirmDelete('이 일정을',()=>remove('events',id));},
-  'attendance-all':async()=>{if(!needStorage())return;const records=[...data().records];data().students.filter(s=>s.courseIds.includes(id)).forEach(s=>{let i=records.findIndex(r=>r.studentId===s.id&&r.courseId===id&&r.date===recordDate);const r=i>=0?records[i]:{id:uid(),studentId:s.id,courseId:id,date:recordDate,homework:'unmarked',exam:'unmarked',examScore:'',feedback:'',feedbackSent:false};const next={...r,attendance:'present'};if(i>=0)records[i]=next;else records.push(next);});await persist({...data(),records});toast('해당 수업일의 출석을 기록했습니다.');},
-  'feedback-new':()=>editFeedback('',id),'feedback-edit':()=>editFeedback(id),'feedback-copy':()=>{const r=data().records.find(x=>x.id===id);return copy(`[문해와 사유] ${student(r.studentId)?.name} 학생\n${r.date} · ${course(r.courseId)?.title}\n\n${r.feedback}`);},'feedback-sent':async()=>{const r=data().records.find(x=>x.id===id);await change('records',{...r,feedbackSent:!r.feedbackSent});},
-  'attachment-open':()=>store.openAttachment(id),'attachment-delete':()=>confirmDelete('이 첨삭 파일을',()=>store.removeAttachment(id)),
-  'loan-new':()=>editLoan('',id),'loan-edit':()=>editLoan(id),'loan-return':async()=>{const l=data().loans.find(x=>x.id===id);if(!l.returnedAt&&dateKey()<l.borrowedAt)throw new Error('미래 대여일의 도서는 아직 반납할 수 없습니다.');await change('loans',{...l,returnedAt:l.returnedAt?'':dateKey()});},
-  'post-new':()=>editPost(),'post-edit':()=>editPost(id),'post-filter':()=>{postKind=id;render();},'post-done':async()=>{const p=data().posts.find(x=>x.id===id);await change('posts',{...p,status:p.status==='done'?'open':'done'});},'post-copy':()=>{const p=data().posts.find(x=>x.id===id);return copy(`[문해와 사유] ${p.title}\n\n${p.body}${p.kind==='payment'?`\n\n요청 금액: ${Number(p.amount).toLocaleString()}원${p.dueDate?'\n납부 기한: '+p.dueDate:''}`:''}`);},'post-delete':()=>confirmDelete('이 게시글을',()=>remove('posts',id)),
-  'backup':async()=>{if(needStorage())await store.exportBackup();}
-};await actions[action]?.();}));
-document.addEventListener('change',safe(async e=>{const t=e.target;if(t.dataset.recordField)await updateRecord(t.dataset.recordStudent,t.dataset.recordCourse,t.dataset.recordField,t.value);else if(t.dataset.scoreStudent)await updateRecord(t.dataset.scoreStudent,t.dataset.scoreCourse,'examScore',t.value);else if(t.id==='record-date'){recordDate=t.value||dateKey();render();}else if(t.id==='record-course'){chosenCourse=t.value;render();}else if(t.id==='course-filter'){filterCourse=t.value;render();}else if(t.id==='post-kind'){$('#payment-fields').hidden=t.value!=='payment';}else if(t.id==='attachment-input'){if(needStorage()&&t.files[0]){toast('첨삭 파일을 저장하고 있습니다.');await store.attach(t.files[0],chosenStudent);toast('첨삭 파일을 저장했습니다.');}}else if(t.id==='import-input'&&t.files[0]){const file=t.files[0];openDialog('백업 복원 확인','<p class="span-2">백업 파일의 자료로 현재 학원 기록을 교체합니다. 먼저 현재 자료를 백업해 주세요.</p>',async()=>{await store.importBackup(file);toast('자료를 복원했습니다.');},'복원하기');}}));
-document.addEventListener('input',e=>{if(e.target.id!=='search')return;const pos=e.target.selectionStart;search=e.target.value;render();const input=$('#search');input.focus();try{input.setSelectionRange(pos,pos);}catch{}});
-$('#editor-form').addEventListener('submit',safe(async e=>{e.preventDefault();const submit=$('#dialog-submit');submit.disabled=true;try{await dialogSave?.(new FormData(e.currentTarget));closeDialog();toast('저장했습니다.');}finally{submit.disabled=false;}}));
-store.subscribe(s=>{snapshot=s;render();});
-routeFromHash();store.init().catch(e=>toast(e.message,true));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{});
+function renderCourses() {
+  const current = course(chosenCourse) || data().courses[0];
+  if (!current)
+    return (
+      header('강좌', btn(icon('plus') + '강좌 등록', 'course-new', 'primary')) +
+      '<section class="panel">' +
+      empty('등록된 강좌가 없습니다.') +
+      '</section>'
+    );
+  const enrolled = (c) => data().students.filter((s) => s.courseIds.includes(c.id));
+  const classList = enrolled(current);
+  const roster = classList.filter((s) => s.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const remaining = classList.some(
+    (s) => (recordFor(s.id, current.id)?.attendance || 'unmarked') === 'unmarked',
+  );
+  const actions =
+    (data().courses.length < 20 ? btn(icon('plus') + '강좌', 'course-new', 'secondary') : '') +
+    btn(icon('edit') + '시간표 편집', 'course-edit', 'secondary', `data-id="${current.id}"`) +
+    btn(icon('plus') + '학생 등록', 'student-new', 'primary', `data-course="${current.id}"`);
+  return (
+    header('강좌', actions) +
+    `<div class="courses" role="group" aria-label="강좌 선택">
+   ${data()
+     .courses.map(
+       (c, i) => `<a class="course" href="#courses/${c.id}" ${current.id === c.id ? 'aria-current="true"' : ''}>
+      <span class="subject">${icon(subjects[i % subjects.length])}</span>
+      <span class="enrolled">${enrolled(c).length}명</span>
+      <strong>${esc(c.title)}</strong><span class="course-time">${esc(courseTime(c))}</span>
+    </a>`,
+     )
+     .join('')}</div>
+   <section class="panel roster">
+     <div class="panel-header"><h2>${esc(current.title)} <span class="count">${classList.length}명</span></h2>
+       <div class="record-filters">${classList.length ? `<input type="search" id="search" class="search" value="${esc(search)}" placeholder="학생 검색" aria-label="학생 이름 검색">` : ''}
+       <label class="inline-field">수업일 <input id="record-date" type="date" aria-label="수업일" value="${recordDate}"></label>
+       ${remaining ? btn('미확인 학생 출석 처리', 'attendance-all', 'secondary small', `data-id="${current.id}"`) : ''}</div>
+     </div>
+     ${current.description ? `<p class="course-description">${esc(current.description)}</p>` : ''}
+     ${
+       roster.length
+         ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>학생</th><th>출석</th><th>과제</th><th>시험</th><th>학습 기록</th></tr></thead><tbody>${roster
+             .map((s) => {
+               const r = recordFor(s.id, current.id) || {};
+               const link = (tab) => `#students/${s.id}/${tab}/${current.id}`;
+               return `<tr><td><a class="student-cell" href="${link('learning')}"><span class="avatar">${esc(s.name[0])}</span><span><strong>${esc(s.name)}</strong>${s.grade ? `<small>${esc(s.grade)}</small>` : ''}</span></a></td>
+        <td>${recordSelect(s.id, current.id, 'attendance', r.attendance || 'unmarked', attendanceLabels)}</td>
+        <td>${recordSelect(s.id, current.id, 'homework', r.homework || 'unmarked', taskLabels)}</td>
+        <td>${recordSelect(s.id, current.id, 'exam', r.exam || 'unmarked', taskLabels)}</td>
+        <td><div class="quick-links"><a href="${link('feedback')}">피드백</a><a href="${link('attachments')}">첨삭</a><a href="${link('loans')}">도서</a></div></td></tr>`;
+             })
+             .join('')}</tbody></table></div>`
+         : empty(search ? '검색 결과가 없습니다.' : '등록된 학생이 없습니다.')
+     }
+   </section>`
+  );
+}
+function recordFor(studentId, courseId, date = recordDate) {
+  return data().records.find((r) => r.studentId === studentId && r.courseId === courseId && r.date === date);
+}
+const attendanceLabels = { unmarked: '미확인', present: '출석', absent: '결석', late: '지각', excused: '공결' };
+const taskLabels = { unmarked: '미확인', done: '완료', missing: '미완료' };
+function recordSelect(sid, cid, field, value, options) {
+  return `<select class="record-select ${value}" data-record-student="${sid}" data-record-course="${cid}" data-record-field="${field}" aria-label="${esc(student(sid)?.name)} ${field === 'attendance' ? '출석' : field === 'homework' ? '과제' : '시험'}">${Object.entries(
+    options,
+  )
+    .map(([v, n]) => `<option value="${v}" ${value === v ? 'selected' : ''}>${n}</option>`)
+    .join('')}</select>`;
+}
+const records = makeRecords({
+  esc,
+  icon,
+  btn,
+  empty,
+  data,
+  course,
+  student,
+  courseOptions,
+  recordFor,
+  recordSelect,
+  prettyDate,
+  dateKey,
+  attendanceLabels,
+  taskLabels,
+  header,
+});
+function field(label, name, value = '', type = 'text', attrs = '') {
+  return `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
+}
+function area(label, name, value = '', attrs = '') {
+  return `<label class="field span-2">${label}<textarea name="${name}" rows="4" ${attrs}>${esc(value)}</textarea></label>`;
+}
+function openDialog(title, body, onSave, submit = '저장') {
+  if (!needStorage()) return;
+  $('#dialog-error').hidden = true;
+  $('#dialog-title').textContent = title;
+  $('#dialog-body').innerHTML = `<div class="form-grid">${body}</div>`;
+  $('#dialog-submit').textContent = submit;
+  dialogSave = onSave;
+  $('#editor').showModal();
+}
+function closeDialog() {
+  $('#editor').close();
+  dialogSave = null;
+}
+function editCourse(id) {
+  const c = course(id) || { id: uid(), days: [], title: '', color: '#28558e' };
+  openDialog(
+    id ? '시간표 편집' : '강좌 등록',
+    field('강좌명 *', 'title', c.title, 'text', 'required maxlength="100"') +
+      field('개강일', 'startDate', c.startDate || '', 'date') +
+      `<fieldset class="field span-2"><legend>수업 요일</legend><div class="checkbox-group">${dayNames.map((n, i) => `<label><input type="checkbox" name="days" value="${i}" ${c.days?.includes(i) ? 'checked' : ''}>${n}</label>`).join('')}</div></fieldset>` +
+      field('시작 시간', 'start', c.start, 'time') +
+      field('종료 시간 (선택)', 'end', c.end, 'time') +
+      area('수업 메모', 'description', c.description, 'maxlength="600"') +
+      '<p class="muted-text span-2">요일과 시간을 모두 비우면 미정으로 바뀝니다.</p>',
+    async (f) => {
+      const days = f.getAll('days').map(Number),
+        start = f.get('start'),
+        end = f.get('end');
+      if (days.length || start || end) {
+        if (!days.length || !start) throw new Error('수업 요일과 시작 시간을 함께 설정해 주세요.');
+        if (end && end <= start) throw new Error('종료 시간은 시작 시간 이후로 설정해 주세요.');
+      }
+      const title = f.get('title').trim();
+      if (!title) throw Error('강좌명을 입력해 주세요.');
+      await change('courses', {
+        ...c,
+        title,
+        startDate: f.get('startDate'),
+        days,
+        start,
+        end,
+        description: f.get('description').trim(),
+      });
+      if (!id) location.hash = `#courses/${c.id}`;
+    },
+  );
+}
+function editStudent(id = '', cid = '') {
+  if (!data().courses.length) return editCourse();
+  const s = student(id) || {
+    id: uid(),
+    name: '',
+    grade: '',
+    parentName: '',
+    parentPhone: '',
+    courseIds: cid ? [cid] : [],
+    notes: '',
+  };
+  openDialog(
+    id ? '학생 정보 편집' : '새 학생 등록',
+    field('학생 이름 *', 'name', s.name, 'text', 'required maxlength="60"') +
+      field('학년', 'grade', s.grade, 'text', 'placeholder="예: 예비초5" maxlength="40"') +
+      field('학부모 성함', 'parentName', s.parentName, 'text', 'maxlength="60"') +
+      field('학부모 연락처', 'parentPhone', s.parentPhone, 'tel', 'maxlength="30"') +
+      `<fieldset class="field span-2"><legend>수강 강좌 *</legend><div class="checkbox-group vertical">${data()
+        .courses.map(
+          (c) =>
+            `<label><input name="courseIds" type="checkbox" value="${c.id}" ${s.courseIds.includes(c.id) ? 'checked' : ''}>${esc(c.title)}</label>`,
+        )
+        .join('')}</div></fieldset>` +
+      area('학생 메모', 'notes', s.notes, 'maxlength="2000"'),
+    async (f) => {
+      const courseIds = f.getAll('courseIds');
+      if (!courseIds.length) throw new Error('수강 강좌를 하나 이상 선택해 주세요.');
+      const name = f.get('name').trim();
+      if (!name) throw new Error('학생 이름을 입력해 주세요.');
+      await change('students', {
+        ...s,
+        name,
+        grade: f.get('grade').trim(),
+        parentName: f.get('parentName').trim(),
+        parentPhone: f.get('parentPhone').trim(),
+        courseIds,
+        notes: f.get('notes').trim(),
+      });
+    },
+  );
+}
+function editEvent(id = '', date = '') {
+  const e = data().events.find((x) => x.id === id) || {
+    id: uid(),
+    title: '',
+    date: date || selectedDate,
+    start: '',
+    end: '',
+    courseId: '',
+    notes: '',
+  };
+  openDialog(
+    id ? '일정 편집' : '새 일정 등록',
+    field('일정 제목 *', 'title', e.title, 'text', 'required maxlength="120"') +
+      field('날짜 *', 'date', e.date, 'date', 'required') +
+      field('시작 시간', 'start', e.start, 'time') +
+      field('종료 시간', 'end', e.end, 'time') +
+      `<label class="field span-2">연결 강좌<select name="courseId">${courseOptions(e.courseId, '학원 전체 일정')}</select></label>` +
+      area('메모', 'notes', e.notes, 'maxlength="2000"') +
+      (id
+        ? `<div class="span-2">${btn('일정 삭제', 'event-delete', 'danger small', `data-id="${id}" type="button"`)}</div>`
+        : ''),
+    async (f) => {
+      if (f.get('end') && f.get('end') <= f.get('start')) throw new Error('종료 시간을 확인해 주세요.');
+      const title = f.get('title').trim();
+      if (!title) throw new Error('제목을 입력해 주세요.');
+      await change('events', { ...e, ...Object.fromEntries(f), title });
+    },
+  );
+}
+function editFeedback(id = '', sid = '') {
+  const old = data().records.find((r) => r.id === id);
+  const s = student(old?.studentId || sid);
+  const r = old || {
+    id: uid(),
+    studentId: s.id,
+    courseId: s.courseIds.includes(chosenCourse) ? chosenCourse : s.courseIds[0],
+    date: recordDate,
+    attendance: 'unmarked',
+    homework: 'unmarked',
+    exam: 'unmarked',
+    examScore: '',
+    feedback: '',
+    feedbackSent: false,
+  };
+  openDialog(
+    '학부모 피드백',
+    field('수업일 *', 'date', r.date, 'date', 'required') +
+      `<label class="field">강좌<select name="courseId" required>${s.courseIds.map((cid) => `<option value="${cid}" ${r.courseId === cid ? 'selected' : ''}>${esc(course(cid)?.title)}</option>`).join('')}</select></label>` +
+      area(
+        '피드백 *',
+        'feedback',
+        r.feedback,
+        'required maxlength="10000" placeholder="잘한 점, 보완할 점, 다음 학습 방향"',
+      ),
+    async (f) => {
+      const existing = recordFor(s.id, f.get('courseId'), f.get('date'));
+      if (old && existing && existing.id !== old.id)
+        throw new Error('해당 날짜와 강좌에 기록이 있습니다. 기존 기록을 편집해 주세요.');
+      if (!old && existing?.feedback)
+        throw new Error('같은 수업일에 작성한 피드백이 있습니다. 해당 글에서 수정을 눌러 주세요.');
+      const base = existing || r;
+      const feedback = f.get('feedback').trim();
+      if (!feedback) throw new Error('피드백 내용을 입력해 주세요.');
+      await change('records', {
+        ...base,
+        date: f.get('date'),
+        courseId: f.get('courseId'),
+        feedback,
+        feedbackSent: false,
+      });
+    },
+  );
+}
+function editLoan(id = '', sid = '') {
+  const l = data().loans.find((x) => x.id === id) || {
+    id: uid(),
+    studentId: sid,
+    title: '',
+    borrowedAt: dateKey(),
+    dueAt: '',
+    returnedAt: '',
+  };
+  openDialog(
+    id ? '도서 대여 편집' : '도서 대여 등록',
+    field('도서명 *', 'title', l.title, 'text', 'required maxlength="200"') +
+      field('대여일 *', 'borrowedAt', l.borrowedAt, 'date', 'required') +
+      field('반납 예정일', 'dueAt', l.dueAt, 'date') +
+      field('반납일', 'returnedAt', l.returnedAt, 'date'),
+    async (f) => {
+      if (f.get('dueAt') && f.get('dueAt') < f.get('borrowedAt'))
+        throw new Error('반납 예정일은 대여일 이후여야 합니다.');
+      if (f.get('returnedAt') && f.get('returnedAt') < f.get('borrowedAt'))
+        throw new Error('반납일은 대여일 이후여야 합니다.');
+      const title = f.get('title').trim();
+      if (!title) throw new Error('도서명을 입력해 주세요.');
+      await change('loans', { ...l, ...Object.fromEntries(f), title });
+    },
+  );
+}
+function editPost(old) {
+  const p = old || {
+    id: uid(),
+    kind: postKind === 'all' ? 'notice' : postKind,
+    title: '',
+    body: '',
+    courseId: '',
+    studentId: '',
+    dueDate: '',
+    amount: 0,
+    status: 'open',
+    pinned: false,
+    createdAt: new Date().toISOString(),
+  };
+  const cloud = snapshot.mode === 'cloud';
+  const isShared = cloud && (old ? Boolean(p.ownerId) : p.kind === 'notice');
+  const scope = cloud
+    ? `<label class="field span-2">공개 범위<select name="scope" id="post-scope" ${old ? 'disabled' : ''}><option value="public" ${isShared ? 'selected' : ''}>전체 로그인 계정</option><option value="private" ${isShared ? '' : 'selected'}>나만 보기</option></select></label>`
+    : '';
+  const links = `<div class="form-grid span-2" id="private-links" ${isShared ? 'hidden' : ''}><label class="field">강좌<select name="courseId">${courseOptions(p.courseId, '전체 강좌')}</select></label><label class="field">학생<select name="studentId">${studentsOptions(p.studentId)}</select></label></div>`;
+  openDialog(
+    old ? '게시글 편집' : '새 글 작성',
+    scope +
+      `<label class="field span-2">글 유형<select name="kind" id="post-kind">${Object.entries({
+        notice: '학원 공지',
+        payment: '결제 요청',
+        question: '질문',
+      })
+        .map(([k, v]) => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${v}</option>`)
+        .join('')}</select></label>` +
+      links +
+      `<label class="field span-2">제목 *<input name="title" value="${esc(p.title)}" required maxlength="200"></label>` +
+      `<div class="form-grid span-2" id="payment-fields" ${p.kind !== 'payment' ? 'hidden' : ''}>${field('요청 금액 (원) *', 'amount', p.amount || '', 'number', 'min="0" max="100000000" step="1"')}${field('납부 기한', 'dueDate', p.dueDate, 'date')}</div>` +
+      area('내용 *', 'body', p.body, 'required maxlength="20000"') +
+      `<label class="checkbox-group span-2"><input name="pinned" type="checkbox" ${p.pinned ? 'checked' : ''}>상단에 고정</label>`,
+    async (f) => {
+      const kind = f.get('kind'),
+        amount = kind === 'payment' ? Number(f.get('amount')) : 0;
+      if (kind === 'payment' && (!Number.isSafeInteger(amount) || amount <= 0))
+        throw Error('결제 요청 금액을 입력해 주세요.');
+      const title = f.get('title').trim(),
+        body = f.get('body').trim();
+      if (!title || !body) throw Error('제목과 내용을 입력해 주세요.');
+      const next = {
+        id: p.id,
+        kind,
+        title,
+        body,
+        pinned: f.has('pinned'),
+        amount,
+        dueDate: kind === 'payment' ? f.get('dueDate') : '',
+        status: p.status,
+        createdAt: p.createdAt,
+      };
+      const share = cloud && (old ? isShared : f.get('scope') === 'public');
+      if (share) {
+        await store.savePost(next);
+        await refreshBoard();
+      } else await change('posts', { ...next, studentId: f.get('studentId'), courseId: f.get('courseId') });
+    },
+    isShared ? '전체 게시' : '저장',
+  );
+}
+function confirmDelete(title, action) {
+  openDialog(
+    '삭제 확인',
+    `<p class="span-2">${esc(title)} 삭제하시겠어요? 삭제 전에 필요한 내용은 백업해 주세요.</p>`,
+    action,
+    '삭제하기',
+  );
+}
+async function updateRecord(sid, cid, field, value) {
+  if (!needStorage()) {
+    render();
+    return;
+  }
+  const r = recordFor(sid, cid) || {
+    id: uid(),
+    studentId: sid,
+    courseId: cid,
+    date: recordDate,
+    attendance: 'unmarked',
+    homework: 'unmarked',
+    exam: 'unmarked',
+    examScore: '',
+    feedback: '',
+    feedbackSent: false,
+  };
+  await change('records', { ...r, [field]: value });
+}
+const copy = async (text) => {
+  await navigator.clipboard.writeText(text);
+  toast('복사했습니다. 학부모에게 직접 전달해 주세요.');
+};
+
+document.addEventListener(
+  'click',
+  safe(async (e) => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    const { action, id, course: cid } = b.dataset;
+    const shared = b.dataset.shared === 'true';
+    const post = () => (shared ? sharedPosts : data().posts).find((p) => p.id === id);
+    const book = () => books.find((row) => row.id === id);
+    const actions = {
+      'course-new': () => editCourse(),
+      'book-download': async () => {
+        b.disabled = true;
+        try {
+          await store.downloadBook(book());
+        } finally {
+          b.disabled = false;
+        }
+      },
+      'book-delete': () => {
+        const target = book();
+        confirmDelete('모두에게 공유된 이 교재를', async () => {
+          await store.removeBook(target);
+          await refreshBoard();
+        });
+      },
+      login: () => store.login(),
+      local: () => store.useLocal(),
+      logout: () => store.logout(),
+      account: () => {
+        location.hash = '#settings';
+      },
+      settings: () => {
+        location.hash = '#settings';
+      },
+      'close-dialog': closeDialog,
+      'courses-go': () => {
+        location.hash = '#courses';
+      },
+      'course-open': () => {
+        location.hash = `#courses/${id}`;
+      },
+      'course-edit': () => editCourse(id),
+      'student-new': () => editStudent('', cid),
+      'student-edit': () => editStudent(id),
+      'student-tab': () => {
+        studentTab = id;
+        history.replaceState(
+          null,
+          '',
+          `#students/${chosenStudent}/${id}${chosenCourse ? '/' + chosenCourse : ''}`,
+        );
+        render();
+      },
+      'month-prev': () => moveMonth(-1),
+      'month-next': () => moveMonth(1),
+      today: () => selectDate(dateKey()),
+      'calendar-month': () => {
+        calendarMode = 'month';
+        render();
+      },
+      'calendar-list': () => {
+        calendarMode = 'list';
+        render();
+      },
+      'date-select': () => selectDate(id),
+      'class-day': () => {
+        recordDate = id;
+      },
+      'event-new': () => editEvent('', id),
+      'event-edit': () => editEvent(id),
+      'event-delete': () => {
+        closeDialog();
+        confirmDelete('이 일정을', () => remove('events', id));
+      },
+      'attendance-all': async () => {
+        if (!needStorage()) return;
+        const records = [...data().records];
+        data()
+          .students.filter((s) => s.courseIds.includes(id))
+          .forEach((s) => {
+            let i = records.findIndex(
+              (r) => r.studentId === s.id && r.courseId === id && r.date === recordDate,
+            );
+            const r =
+              i >= 0
+                ? records[i]
+                : {
+                    id: uid(),
+                    studentId: s.id,
+                    courseId: id,
+                    date: recordDate,
+                    homework: 'unmarked',
+                    exam: 'unmarked',
+                    examScore: '',
+                    feedback: '',
+                    feedbackSent: false,
+                  };
+            if (r.attendance && r.attendance !== 'unmarked') return;
+            const next = { ...r, attendance: 'present' };
+            if (i >= 0) records[i] = next;
+            else records.push(next);
+          });
+        await persist({ ...data(), records });
+        toast('해당 수업일의 출석을 기록했습니다.');
+      },
+      'feedback-new': () => editFeedback('', id),
+      'feedback-edit': () => editFeedback(id),
+      'feedback-copy': () => {
+        const r = data().records.find((x) => x.id === id);
+        return copy(
+          `[문해와 사유] ${student(r.studentId)?.name} 학생\n${r.date} · ${course(r.courseId)?.title}\n\n${r.feedback}`,
+        );
+      },
+      'feedback-sent': async () => {
+        const r = data().records.find((x) => x.id === id);
+        await change('records', { ...r, feedbackSent: !r.feedbackSent });
+      },
+      'attachment-open': () => store.openAttachment(id),
+      'attachment-delete': () => confirmDelete('이 첨삭 파일을', () => store.removeAttachment(id)),
+      'loan-new': () => editLoan('', id),
+      'loan-edit': () => editLoan(id),
+      'loan-return': async () => {
+        const l = data().loans.find((x) => x.id === id);
+        if (!l.returnedAt && dateKey() < l.borrowedAt)
+          throw new Error('미래 대여일의 도서는 아직 반납할 수 없습니다.');
+        await change('loans', { ...l, returnedAt: l.returnedAt ? '' : dateKey() });
+      },
+      'post-new': () => editPost(),
+      'post-edit': () => editPost(post()),
+      'post-filter': () => {
+        location.hash = id === 'all' ? '#notices' : `#notices/${id}`;
+      },
+      'post-done': async () => {
+        const p = post(),
+          next = { ...p, status: p.status === 'done' ? 'open' : 'done' };
+        if (shared) {
+          await store.savePost(next);
+          await refreshBoard();
+        } else await change('posts', next);
+      },
+      'post-copy': () => {
+        const p = post();
+        return copy(
+          `[문해와 사유] ${p.title}\n\n${p.body}${p.kind === 'payment' ? `\n\n요청 금액: ${Number(p.amount).toLocaleString()}원${p.dueDate ? '\n납부 기한: ' + p.dueDate : ''}` : ''}`,
+        );
+      },
+      'post-delete': () =>
+        confirmDelete('이 게시글을', async () => {
+          if (shared) {
+            await store.deletePost(post());
+            await refreshBoard();
+          } else await remove('posts', id);
+        }),
+      backup: async () => {
+        if (needStorage()) await store.exportBackup();
+      },
+    };
+    await actions[action]?.();
+  }),
+);
+document.addEventListener(
+  'change',
+  safe(async (e) => {
+    const t = e.target;
+    if (t.dataset.recordField)
+      await updateRecord(t.dataset.recordStudent, t.dataset.recordCourse, t.dataset.recordField, t.value);
+    else if (t.dataset.scoreStudent)
+      await updateRecord(t.dataset.scoreStudent, t.dataset.scoreCourse, 'examScore', t.value);
+    else if (t.id === 'record-date') {
+      recordDate = t.value || dateKey();
+      render();
+    } else if (t.id === 'record-course') {
+      chosenCourse = t.value;
+      history.replaceState(null, '', `#students/${chosenStudent}/${studentTab}/${chosenCourse}`);
+      render();
+    } else if (t.id === 'course-filter') {
+      filterCourse = t.value;
+      render();
+    } else if (t.id === 'post-kind') {
+      $('#payment-fields').hidden = t.value !== 'payment';
+      const scope = $('#post-scope');
+      if (scope && !scope.disabled && t.value !== 'notice') {
+        scope.value = 'private';
+        togglePostScope(scope);
+      }
+    } else if (t.id === 'post-scope') {
+      togglePostScope(t);
+    } else if (t.id === 'book-input' && t.files[0]) {
+      const file = t.files[0];
+      t.value = '';
+      openDialog(
+        '학원 교재 등록',
+        `<p class="span-2">${esc(file.name)}</p><p class="span-2">로그인한 모든 사용자가 내려받을 수 있습니다. 학생 개인 자료는 학생 관리에서 첨삭으로 등록해 주세요.</p>`,
+        async () => {
+          await store.shareBook(file);
+          await refreshBoard();
+        },
+        '전체 공유',
+      );
+    } else if (t.id === 'attachment-input') {
+      if (needStorage() && t.files[0]) {
+        toast('첨삭 파일을 저장하고 있습니다.');
+        await store.attach(t.files[0], chosenStudent);
+        toast('첨삭 파일을 저장했습니다.');
+      }
+    } else if (t.id === 'import-input' && t.files[0]) {
+      const file = t.files[0];
+      openDialog(
+        '백업 복원 확인',
+        '<p class="span-2">백업 파일의 자료로 현재 학원 기록을 교체합니다. 먼저 현재 자료를 백업해 주세요.</p>',
+        async () => {
+          await store.importBackup(file);
+          toast('자료를 복원했습니다.');
+        },
+        '복원하기',
+      );
+    }
+  }),
+);
+document.addEventListener('input', (e) => {
+  if (e.isComposing || e.target.id !== 'search') return;
+  const pos = e.target.selectionStart;
+  search = e.target.value;
+  render();
+  const input = $('#search');
+  if (!input) return;
+  input.focus({ preventScroll: true });
+  try {
+    input.setSelectionRange(pos, pos);
+  } catch {}
+});
+$('#editor-form').addEventListener(
+  'submit',
+  safe(async (e) => {
+    e.preventDefault();
+    const submit = $('#dialog-submit');
+    $('#dialog-error').hidden = true;
+    submit.disabled = true;
+    try {
+      await dialogSave?.(new FormData(e.currentTarget));
+      closeDialog();
+      toast('저장했습니다.');
+    } finally {
+      submit.disabled = false;
+    }
+  }),
+);
+function togglePostScope(scope) {
+  const shared = scope.value === 'public';
+  $('#private-links').hidden = shared;
+  $('#dialog-submit').textContent = shared ? '전체 게시' : '저장';
+}
+store.subscribe((s) => {
+  const switched = accountKey(s) !== accountKey(snapshot);
+  const enter = s.status === 'ready' && snapshot.status === 'loading';
+  if (switched) {
+    boardToken++;
+    books = [];
+    sharedPosts = [];
+    boardStatus = '';
+    boardError = '';
+    search = '';
+    filterCourse = '';
+    recordDate = dateKey();
+    if ($('#editor').open) closeDialog();
+    $('#dialog-body').replaceChildren();
+    $('#toasts').replaceChildren();
+    if (snapshot.user && route === 'students') {
+      chosenStudent = '';
+      chosenCourse = '';
+      history.replaceState(null, '', '#students');
+    }
+  }
+  snapshot = s;
+  render();
+  if (enter || switched) refreshBoard();
+});
+routeFromHash();
+store.init().catch((e) => toast(e.message, true));
+if ('serviceWorker' in navigator)
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});

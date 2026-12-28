@@ -20,6 +20,7 @@ test('IndexedDB roundtrip, files/backup, multi-tab conflicts and rollback', {ski
   await assert.rejects(store.save(store.snapshot.data), /기록을 정상적으로/);
   await store.useLocal(); assert.equal(store.snapshot.canWrite, true);
   const data = store.snapshot.data;
+  data.courses.push({id:'course-1',title:'테스트 강좌',days:[],start:'',end:'',description:''});
   data.students.push({id: 'student-1', name: '테스트학생', grade: '초5', parentName: '학부모', parentPhone: '010-0000-0000', courseIds: ['course-1'], notes: ''});
   const saving = store.save(data);
   await assert.rejects(store.save(data), /저장 중/); await saving;

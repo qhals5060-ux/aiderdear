@@ -1,1 +1,12 @@
-{"id":"/","name":"문해와 사유","short_name":"문해와 사유","lang":"ko","start_url":"/","scope":"/","display":"standalone","background_color":"#f5f8fc","theme_color":"#152a4b","icons":[{"src":"/academy-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+  "id": "/",
+  "name": "문해와 사유",
+  "short_name": "문해와 사유",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f8fb",
+  "theme_color": "#202c48",
+  "icons": [{ "src": "/academy-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

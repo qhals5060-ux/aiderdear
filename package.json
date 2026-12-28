@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests/academy*.mjs",
-    "check": "node --check academy.js && node --check academy-store.js && node --check academy-domain.js"
+    "check": "node --check academy.js && node --check academy-store.js && node --check academy-domain.js && node --check records.js"
   },
   "engines": { "node": ">=20" }
 }

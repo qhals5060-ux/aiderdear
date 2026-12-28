@@ -1,10 +1,12 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function member() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
     function owner(uid) {
-      return request.auth != null && request.auth.uid == uid
-        && request.auth.token.email == 'qhals5060@gmail.com'
-        && request.auth.token.email_verified == true;
+      return member() && request.auth.uid == uid;
     }
     function validData(data) {
       return data is map
@@ -51,6 +53,45 @@ service cloud.firestore {
           && request.resource.data.data is bytes && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 393216
           && existsAfter(/databases/$(database)/documents/academyOwners/$(uid)/files/$(fileId));
         allow delete: if owner(uid);
+      }
+    }
+    // Shared posts never reference private student or class documents.
+    match /academyNotices/{postId} {
+      function validPost(p) {
+        return p.keys().hasOnly(['id','ownerId','title','body','kind','amount','status','pinned','dueDate','createdAt'])
+          && owner(p.ownerId) && p.id == postId
+          && p.title is string && p.title.size() > 0 && p.title.size() <= 200
+          && p.body is string && p.body.size() > 0 && p.body.size() <= 20000
+          && p.kind in ['notice','payment','question']
+          && p.status in ['open','done'] && p.pinned is bool
+          && p.amount is int && p.amount >= 0 && p.amount <= 100000000
+          && p.dueDate is string && p.dueDate.size() <= 10
+          && p.createdAt is string && p.createdAt.size() <= 40;
+      }
+      allow get, list: if member();
+      allow create: if validPost(request.resource.data);
+      allow update: if owner(resource.data.ownerId) && validPost(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if owner(resource.data.ownerId);
+    }
+    match /academyLibrary/{bookId} {
+      allow get, list: if member();
+      allow create: if owner(request.resource.data.ownerId)
+        && request.resource.data.keys().hasOnly(['id', 'ownerId', 'name', 'type', 'size', 'createdAt', 'chunkCount'])
+        && request.resource.data.id == bookId
+        && request.resource.data.name is string && request.resource.data.name.size() <= 300
+        && request.resource.data.type == 'application/pdf'
+        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 5242880
+        && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 40
+        && request.resource.data.chunkCount is int && request.resource.data.chunkCount >= 1 && request.resource.data.chunkCount <= 14;
+      allow delete: if owner(resource.data.ownerId);
+      match /chunks/{chunkId} {
+        allow get: if member() && exists(/databases/$(database)/documents/academyLibrary/$(bookId));
+        allow create: if member() && request.resource.data.keys().hasOnly(['index', 'data'])
+          && request.resource.data.index is int && request.resource.data.index >= 0 && request.resource.data.index < 14
+          && request.resource.data.data is bytes && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 393216
+          && owner(getAfter(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
+        allow delete: if owner(get(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
       }
     }
     // Former personal, couple, consulting and research paths are retired.
