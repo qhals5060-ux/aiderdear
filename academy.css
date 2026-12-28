@@ -14,7 +14,7 @@
   --green: #28755f;
   --pad: clamp(20px, 3.8vw, 64px);
   font-family:
-    Pretendard, "SUIT", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    Pretendard, 'SUIT', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
   background: #f6f8fb;
   color: var(--ink);
   font-size: 14px;
@@ -93,7 +93,7 @@ svg {
   outline-offset: 2px;
 }
 :disabled,
-[aria-disabled="true"] {
+[aria-disabled='true'] {
   opacity: 0.6;
   pointer-events: none;
   cursor: wait;
@@ -211,7 +211,7 @@ nav a.active {
   font-weight: 750;
 }
 nav a.active:after {
-  content: "";
+  content: '';
   position: absolute;
   inset: auto 0 -1px;
   height: 3px;
@@ -231,13 +231,13 @@ nav a.active:after {
   white-space: nowrap;
 }
 #storage-status:before {
-  content: "";
+  content: '';
   border-radius: 50%;
   background: #4f9788;
   width: 6px;
   height: 6px;
 }
-#storage-status:is([data-state="error"], [data-state="saving"], [data-state="loading"]):before {
+#storage-status:is([data-state='error'], [data-state='saving'], [data-state='loading']):before {
   background: var(--orange);
 }
 #main {
@@ -315,8 +315,8 @@ nav a.active:after {
   background: var(--soft);
 }
 .btn.danger,
-[data-action="post-delete"]:hover,
-[data-action="attachment-delete"]:hover {
+[data-action='post-delete']:hover,
+[data-action='attachment-delete']:hover {
   color: var(--red);
 }
 .btn.ghost {
@@ -484,7 +484,7 @@ h2 .count {
 .day:hover {
   background: #f6f9ff;
 }
-.day[aria-pressed="true"] {
+.day[aria-pressed='true'] {
   background: #edf4ff;
   box-shadow: inset 0 0 0 1px #b3cae6;
 }
@@ -516,7 +516,7 @@ h2 .count {
   color: white;
   font-weight: 700;
 }
-.today:not([aria-pressed="true"]) .date-num {
+.today:not([aria-pressed='true']) .date-num {
   background: var(--navy);
 }
 .chips {
@@ -564,7 +564,7 @@ h2 .count {
   align-items: center;
 }
 .agenda .panel:first-child h2:before {
-  content: "";
+  content: '';
   width: 4px;
   height: 14px;
   border-radius: 4px;
@@ -592,7 +592,7 @@ h2 .count {
   font-size: 13px;
 }
 .timetable a:before {
-  content: "";
+  content: '';
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -664,7 +664,7 @@ h2 .count {
   border-right: 1px solid var(--rule);
   min-height: 48px;
 }
-.list-day > button[aria-pressed="true"] {
+.list-day > button[aria-pressed='true'] {
   background: var(--sky);
   color: var(--blue);
   font-weight: 600;
@@ -741,7 +741,7 @@ h2 .count {
   font-size: 13px;
 }
 .quick-links a + a:before {
-  content: "";
+  content: '';
   display: inline-block;
   height: 11px;
   width: 1px;
@@ -749,7 +749,7 @@ h2 .count {
   margin: 0 11px;
 }
 /* Fields and records */
-input:not([type="checkbox"]),
+input:not([type='checkbox']),
 select,
 textarea {
   max-width: 100%;
@@ -762,8 +762,8 @@ textarea {
   line-height: 1.4;
 }
 select,
-input[type="date"],
-input[type="time"] {
+input[type='date'],
+input[type='time'] {
   cursor: pointer;
 }
 input::placeholder,
@@ -777,7 +777,7 @@ select:focus {
   outline-offset: 0;
   border-color: #8caacd;
 }
-input[type="checkbox"] {
+input[type='checkbox'] {
   width: 16px;
   height: 16px;
   accent-color: var(--navy);
@@ -939,7 +939,7 @@ input.search {
   font-weight: 700;
 }
 .tabs .btn.active:after {
-  content: "";
+  content: '';
   height: 2px;
   background: var(--navy);
   position: absolute;
@@ -1747,7 +1747,7 @@ label.checkbox-group.span-2 {
   min-height: 32px;
   gap: 7px;
 }
-label.checkbox-group.span-2 input[type="checkbox"] {
+label.checkbox-group.span-2 input[type='checkbox'] {
   flex: none;
   margin: 0;
 }
@@ -1920,13 +1920,13 @@ label.checkbox-group.span-2 input[type="checkbox"] {
     grid-column: 1 / -1;
   }
   .roster .data-table td:nth-child(2)::before {
-    content: "출석";
+    content: '출석';
   }
   .roster .data-table td:nth-child(3)::before {
-    content: "과제";
+    content: '과제';
   }
   .roster .data-table td:nth-child(4)::before {
-    content: "시험";
+    content: '시험';
   }
   .roster .data-table select {
     display: block;
@@ -2009,7 +2009,7 @@ label.checkbox-group.span-2 input[type="checkbox"] {
     gap: 7px;
   }
   .student-table td:nth-child(2)::before {
-    content: "강좌";
+    content: '강좌';
     padding-top: 4px;
     margin: 0;
   }
@@ -2030,13 +2030,13 @@ label.checkbox-group.span-2 input[type="checkbox"] {
     background: #f6f8fc;
   }
   .student-table td:nth-child(3)::before {
-    content: "피드백";
+    content: '피드백';
   }
   .student-table td:nth-child(4)::before {
-    content: "도서";
+    content: '도서';
   }
   .student-table td:nth-child(5)::before {
-    content: "첨삭";
+    content: '첨삭';
   }
   .student-table .record-fact {
     display: flex;
@@ -2098,12 +2098,12 @@ label.checkbox-group.span-2 input[type="checkbox"] {
     padding-left: 28px;
   }
   .book-table td:nth-child(2)::before {
-    content: "등록";
+    content: '등록';
     margin: 0;
     font-size: 10px;
   }
   .book-table td:nth-child(3)::before {
-    content: "크기";
+    content: '크기';
     margin: 0;
     font-size: 10px;
   }
@@ -2122,11 +2122,11 @@ label.checkbox-group.span-2 input[type="checkbox"] {
     font-size: 12px;
     padding-inline: 14px;
   }
-  .book-table .post-actions [data-action="book-download"] {
+  .book-table .post-actions [data-action='book-download'] {
     flex: 1;
     min-width: 0;
   }
-  .book-table .post-actions [data-action="book-delete"] {
+  .book-table .post-actions [data-action='book-delete'] {
     flex: none;
     min-width: 52px;
   }
@@ -2199,5 +2199,125 @@ label.checkbox-group.span-2 input[type="checkbox"] {
   }
   .student-table .record-fact .badge {
     font-size: 10px;
+  }
+}
+/* Install surfaces and standalone navigation */
+nav a > span {
+  display: none;
+}
+#installer {
+  width: min(408px, 100% - 28px);
+}
+.install-content {
+  display: grid;
+  gap: 18px;
+  padding: 21px 22px 23px;
+}
+.install-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  font-size: 18px;
+  letter-spacing: -0.04em;
+}
+.install-brand img {
+  border-radius: 12px;
+}
+.install-content h3 {
+  font-size: 14px;
+  margin: 0 0 4px;
+}
+.install-content p {
+  color: #52657d;
+  font-size: 13px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+.install-content .btn {
+  min-height: 42px;
+}
+.login-panel .install-link {
+  font-size: 13px;
+}
+body {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+html {
+  scroll-padding-block: 14px 84px;
+}
+@media (max-width: 880px) {
+  .masthead {
+    padding-top: env(safe-area-inset-top);
+  }
+  .topbar {
+    padding-left: max(var(--pad), env(safe-area-inset-left));
+    padding-right: max(var(--pad), env(safe-area-inset-right));
+  }
+  dialog {
+    max-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 670px), (display-mode: standalone) and (max-width: 880px) {
+  .masthead {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+  }
+  .topbar {
+    display: flex;
+    min-height: 53px;
+    padding-block: 7px;
+    justify-content: space-between;
+  }
+  .topbar nav {
+    position: fixed;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    gap: 0;
+    z-index: 5;
+    background: white;
+    border-top: 1px solid var(--border);
+    padding: 6px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+  nav a > span {
+    display: block;
+  }
+  nav a {
+    font-size: 11px;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 45px;
+  }
+  nav a.active {
+    color: var(--blue);
+  }
+  nav a.active:after {
+    display: none;
+  }
+  nav a.active svg {
+    stroke-width: 2.1;
+  }
+  #main {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+  .toast-region {
+    bottom: calc(75px + env(safe-area-inset-bottom));
+  }
+}
+@media (display-mode: standalone) {
+  .install-link {
+    display: none;
+  }
+}
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 880px) {
+    input:not([type='checkbox']):focus,
+    select:focus,
+    textarea:focus {
+      font-size: 16px;
+    }
   }
 }

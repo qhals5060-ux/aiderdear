@@ -84,7 +84,7 @@ export function makeRecords(ctx) {
     const top =
       `<a class="back-link" href="#students">← 학생 목록</a>` +
       header(s.name, btn('학생 편집', 'student-edit', 'secondary', attrs(s.id)), titleMeta) +
-      `<div class="student-subline">${courseLinks(s)}${parent ? `<span class="item-meta">학부모 ${parent}</span>` : ''}</div>` +
+      `<div class="student-subline">${courseLinks(s)}${parent ? `<span class="item-meta">${s.parentName?'학부모':'연락처'} ${parent}</span>` : ''}</div>` +
       (s.notes
         ? `<details class="student-notes"><summary>학생 메모</summary><p>${esc(s.notes)}</p></details>`
         : '') +
@@ -288,7 +288,7 @@ export function makeRecords(ctx) {
     );
   }
 
-  function settings({ snapshot }) {
+  function settings({ snapshot, installAction = '' }) {
     const bytes = data().attachments.reduce((sum, a) => sum + a.size, 0);
     const cloud = snapshot.mode === 'cloud';
     const storageLabel = cloud
@@ -306,7 +306,7 @@ export function makeRecords(ctx) {
       : '<label class="btn secondary" for="import-input">백업 복원</label><input type="file" id="import-input" accept="application/json,.json" hidden>';
     return (
       header('설정') +
-      `<div class="settings-grid"><section class="panel"><div class="panel-header"><h2>계정 · 저장</h2></div><div class="panel-body"><dl class="info-list settings-summary"><dt>저장 방식</dt><dd>${storageLabel}</dd><dt>계정</dt><dd>${esc(snapshot.user?.email || '로그인 전')}</dd><dt>개인 첨삭</dt><dd>${data().attachments.length}개 · ${(bytes / 1024 / 1024).toFixed(2)} / 80 MB</dd><dt>개인 자료</dt><dd>학생 · 학습 기록 · 첨삭</dd><dt>공유 자료</dt><dd>학원 공지 · 교재</dd></dl><div class="settings-actions">${accountButtons}</div>${!cloud ? '<p class="settings-note">기기 저장 자료는 브라우저 삭제 시 사라집니다. 계정 자료와 자동 병합되지 않습니다.</p>' : '<p class="settings-note">개인 자료는 본인 계정에서, 학원 공지와 교재는 로그인한 계정들이 함께 확인합니다.</p>'}</div></section><section class="panel"><div class="panel-header"><h2>${cloud ? '개인 자료 백업' : '백업 · 복원'}</h2></div><div class="panel-body"><div class="settings-actions">${btn('백업 내려받기', 'backup', 'primary')}${restore}</div><p class="settings-note">학생 정보와 개인 첨삭 원본을 포함합니다. 백업은 개인 공간에 보관하세요.</p>${!cloud ? '<p class="settings-note">복원 시 현재 기기 자료를 교체합니다.</p>' : ''}</div></section><section class="panel"><div class="panel-header"><h2>사용 범위</h2></div><div class="panel-body"><dl class="info-list settings-summary"><dt>개인 파일</dt><dd>파일당 5MB · 전체 80MB</dd><dt>요금</dt><dd>유료 전환 기능 없음</dd></dl><p class="settings-note">무료 한도를 넘으면 저장이 일시 제한될 수 있습니다.</p><p class="settings-note">피드백·결제 요청은 기록과 복사만 지원합니다. 문자 전송과 실제 결제는 처리하지 않습니다.</p></div></section></div>`
+      `<div class="settings-grid"><section class="panel"><div class="panel-header"><h2>계정 · 저장</h2></div><div class="panel-body"><dl class="info-list settings-summary"><dt>저장 방식</dt><dd>${storageLabel}</dd><dt>계정</dt><dd>${esc(snapshot.user?.email || '로그인 전')}</dd><dt>개인 첨삭</dt><dd>${data().attachments.length}개 · ${(bytes / 1024 / 1024).toFixed(2)} / 80 MB</dd><dt>개인 자료</dt><dd>학생 · 학습 기록 · 첨삭</dd><dt>공유 자료</dt><dd>학원 공지 · 교재</dd></dl><div class="settings-actions">${accountButtons}${installAction}</div>${!cloud ? '<p class="settings-note">기기 저장 자료는 브라우저 삭제 시 사라집니다. 계정 자료와 자동 병합되지 않습니다.</p>' : '<p class="settings-note">개인 자료는 본인 계정에서, 학원 공지와 교재는 로그인한 계정들이 함께 확인합니다.</p>'}</div></section><section class="panel"><div class="panel-header"><h2>${cloud ? '개인 자료 백업' : '백업 · 복원'}</h2></div><div class="panel-body"><div class="settings-actions">${btn('백업 내려받기', 'backup', 'primary')}${restore}</div><p class="settings-note">학생 정보와 개인 첨삭 원본을 포함합니다. 백업은 개인 공간에 보관하세요.</p>${!cloud ? '<p class="settings-note">복원 시 현재 기기 자료를 교체합니다.</p>' : ''}</div></section><section class="panel"><div class="panel-header"><h2>사용 범위</h2></div><div class="panel-body"><dl class="info-list settings-summary"><dt>개인 파일</dt><dd>파일당 5MB · 전체 80MB</dd><dt>요금</dt><dd>유료 전환 기능 없음</dd></dl><p class="settings-note">무료 한도를 넘으면 저장이 일시 제한될 수 있습니다.</p><p class="settings-note">피드백·결제 요청은 기록과 복사만 지원합니다. 문자 전송과 실제 결제는 처리하지 않습니다.</p></div></section></div>`
     );
   }
 

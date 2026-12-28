@@ -166,8 +166,52 @@ async function refreshBoard() {
     }
   }
 }
+const standalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches ||
+  navigator.standalone === true ||
+  document.referrer.startsWith('android-app://');
+const installLink = () => (standalone() ? '' : btn('앱 설치', 'install-app', 'ghost install-link'));
+let installOffer = null;
+const installer = $('#installer');
+function openInstaller() {
+  if (standalone()) {
+    toast('이미 앱으로 실행 중입니다.');
+    return;
+  }
+  $('#direct-install').hidden = !installOffer;
+  if (!installer.open) installer.showModal();
+}
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installOffer = event;
+  $('#direct-install').hidden = false;
+});
+$('#direct-install').addEventListener(
+  'click',
+  safe(async () => {
+    const offer = installOffer;
+    if (!offer) return;
+    installOffer = null;
+    $('#direct-install').hidden = true;
+    await offer.prompt();
+    const choice = await offer.userChoice;
+    if (choice.outcome === 'accepted') installer.close();
+  }),
+);
+window.addEventListener('appinstalled', () => {
+  installOffer = null;
+  installer.close();
+  document.querySelectorAll('.install-link').forEach((el) => (el.hidden = true));
+  toast('문해와 사유를 설치했습니다.');
+});
+$('#go-home').addEventListener('click', () => installer.close());
+installer.addEventListener('close', () => {
+  if (location.hash === '#install') history.replaceState(null, '', '#schedule');
+});
 function routeFromHash() {
   const [page, id, tab, cid] = location.hash.slice(1).split('/');
+  if (page === 'install') openInstaller();
+  else if (installer.open) installer.close();
   const previous = route,
     previousKind = postKind;
   route = Object.hasOwn(pages, page) ? page : 'schedule';
@@ -202,7 +246,7 @@ function render() {
     $('#main').innerHTML =
       `<section class="login-panel panel"><img src="/munsayu.avif" alt="문해와 사유" width="800" height="172">
      ${snapshot.error ? `<p class="callout" role="alert">${esc(snapshot.error)}</p>` : ''}
-     ${waiting ? '<p class="muted-text" role="status">로그인 확인 중</p>' : btn('Google 계정으로 로그인', 'login', 'primary') + (previewOnly ? btn('이 기기에 저장', 'local', 'ghost') : '')}</section>`;
+     ${waiting ? '<p class="muted-text" role="status">로그인 확인 중</p>' : btn('Google 계정으로 로그인', 'login', 'primary') + (previewOnly ? btn('이 기기에 저장', 'local', 'ghost') : '') + installLink()}</section>`;
     return;
   }
   const views = {
@@ -220,7 +264,7 @@ function render() {
         loading: boardStatus === 'loading',
         error: boardError,
       }),
-    settings: () => records.settings({ snapshot }),
+    settings: () => records.settings({ snapshot, installAction: installLink() }),
   };
   $('#main').innerHTML =
     (snapshot.error ? `<div class="callout error" role="alert">${esc(snapshot.error)}</div>` : '') +
@@ -480,7 +524,7 @@ function editStudent(id = '', cid = '') {
     field('학생 이름 *', 'name', s.name, 'text', 'required maxlength="60"') +
       field('학년', 'grade', s.grade, 'text', 'placeholder="예: 예비초5" maxlength="40"') +
       field('학부모 성함', 'parentName', s.parentName, 'text', 'maxlength="60"') +
-      field('학부모 연락처', 'parentPhone', s.parentPhone, 'tel', 'maxlength="30"') +
+      field('연락처', 'parentPhone', s.parentPhone, 'tel', 'maxlength="30"') +
       `<fieldset class="field span-2"><legend>수강 강좌 *</legend><div class="checkbox-group vertical">${data()
         .courses.map(
           (c) =>
@@ -725,6 +769,7 @@ document.addEventListener(
           await refreshBoard();
         });
       },
+      'install-app': openInstaller,
       login: () => store.login(),
       local: () => store.useLocal(),
       logout: () => store.logout(),

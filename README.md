@@ -21,3 +21,7 @@ firebase deploy --only hosting,firestore:rules --project aiderdear-1bbca
 ```
 
 기존 Vercel 주소는 Firebase Hosting으로 이동합니다. Firebase JS SDK는 Google CDN에서 가져옵니다. `ACADEMY_FAKE_IDB`에 fake-indexeddb ESM 경로를 지정하면 브라우저 저장소 통합 시험도 실행합니다.
+
+## 홈 화면 앱
+
+[설치 안내](https://aiderdear-1bbca.web.app/#install)를 휴대폰에서 엽니다. iPhone과 iPad는 Safari의 공유 메뉴에서 홈 화면에 추가하고 웹 앱으로 열기를 켭니다. Android는 Chrome의 설치 메뉴를 사용합니다. 개인 기록을 보거나 수정하려면 인터넷 연결과 로그인이 필요합니다. 서비스 워커는 연결 실패 안내 화면만 보관합니다.

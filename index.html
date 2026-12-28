@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="문해와 사유" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/app-180.png" />
     <meta name="theme-color" content="#202c48" />
     <meta name="description" content="문해와 사유 학원 관리" />
     <title>문해와 사유</title>
@@ -17,10 +22,16 @@
           ><img src="/munsayu.avif" alt="문해와 사유" width="800" height="172" fetchpriority="high"
         /></a>
         <nav aria-label="주 메뉴">
-          <a href="#schedule" data-route="schedule">스케줄</a>
-          <a href="#courses" data-route="courses">강좌</a>
-          <a href="#students" data-route="students">학생 관리</a>
-          <a href="#notices" data-route="notices">공지사항</a>
+          <a href="#schedule" data-route="schedule"
+            ><span aria-hidden="true" data-icon="calendar"></span>스케줄</a
+          >
+          <a href="#courses" data-route="courses"><span aria-hidden="true" data-icon="book"></span>강좌</a>
+          <a href="#students" data-route="students"
+            ><span aria-hidden="true" data-icon="users"></span>학생 관리</a
+          >
+          <a href="#notices" data-route="notices"
+            ><span aria-hidden="true" data-icon="notice"></span>공지사항</a
+          >
         </nav>
         <div class="account">
           <span id="storage-status" role="status">연결 확인 중</span>
@@ -35,7 +46,42 @@
         </div>
       </div>
     </header>
-    <main id="main" class="wrap" tabindex="-1"></main>
+    <main id="main" class="wrap" tabindex="-1">
+      <noscript>문해와 사유를 열려면 자바스크립트를 켜 주세요.</noscript>
+    </main>
+    <dialog id="installer" aria-labelledby="install-title">
+      <div class="dialog-header">
+        <h2 id="install-title">앱 설치</h2>
+        <form method="dialog">
+          <button type="submit" class="btn ghost" aria-label="닫기" data-icon="close"></button>
+        </form>
+      </div>
+      <div class="install-content">
+        <div class="install-brand">
+          <img alt="" width="50" height="50" src="/app-192.png" /><strong>문해와 사유</strong>
+        </div>
+        <button type="button" class="btn primary" id="direct-install" hidden>이 기기에 설치</button>
+        <div>
+          <h3>iPhone · iPad</h3>
+          <p>
+            Safari에서 공유 버튼을 누르고 <strong>홈 화면에 추가</strong>를 선택하세요. ‘웹 앱으로 열기’를 켠 뒤
+            추가를 누르세요.
+          </p>
+        </div>
+        <div>
+          <h3>Android</h3>
+          <p>
+            Chrome 메뉴에서 <strong>설치 및 바로가기 만들기</strong> 또는 <strong>홈 화면에 추가</strong>를
+            누르고 설치를 선택하세요.
+          </p>
+        </div>
+        <div>
+          <h3>컴퓨터</h3>
+          <p>Chrome이나 Edge 주소 표시줄의 설치 아이콘을 누르세요.</p>
+        </div>
+        <a class="btn secondary" href="#schedule" id="go-home">사이트 열기</a>
+      </div>
+    </dialog>
     <dialog id="editor" aria-labelledby="dialog-title">
       <div class="dialog-header">
         <h2 id="dialog-title"></h2>

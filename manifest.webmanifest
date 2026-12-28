@@ -3,10 +3,69 @@
   "name": "문해와 사유",
   "short_name": "문해와 사유",
   "lang": "ko",
+  "description": "학원 강사별 수업 일정, 학생 기록, 공지사항과 교재",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f6f8fb",
   "theme_color": "#202c48",
-  "icons": [{ "src": "/academy-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "강좌",
+      "url": "/#courses",
+      "icons": [
+        {
+          "src": "/app-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "학생 관리",
+      "url": "/#students",
+      "icons": [
+        {
+          "src": "/app-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "학원 교재",
+      "url": "/#notices/library",
+      "icons": [
+        {
+          "src": "/app-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }
