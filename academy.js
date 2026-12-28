@@ -1,3 +1,4 @@
+import { inboxUI } from './inbox-ui.js';
 import { endOfClass, feedbackTarget } from './academy-domain.js';
 import { familyViews } from './family.js';
 import { normalizeMobile, newFamilyCode, familyKey } from './family-data.js';
@@ -152,13 +153,15 @@ const pages = {
   settings: '설정',
 };
 
-let sharedPosts = [],
+let boardLive = false,
+  sharedPosts = [],
   books = [],
   boardToken = 0,
   boardStatus = '',
   boardError = '';
 const accountKey = (s) => s.user?.uid || s.mode;
 async function refreshBoard() {
+  if (boardLive) return;
   if (route !== 'notices' || snapshot.mode !== 'cloud' || !snapshot.canWrite) return;
   const token = ++boardToken;
   boardStatus = 'loading';
@@ -222,13 +225,36 @@ installer.addEventListener('close', () => {
   if (location.hash === '#install') history.replaceState(null, '', '#schedule');
 });
 
+const mail = inboxUI({
+  get: () => snapshot,
+  store,
+  esc,
+  toast,
+  render,
+  boardUpdate: ({ posts, books: updated }) => {
+    boardLive = true;
+    boardToken++;
+    boardStatus = '';
+    boardError = '';
+    sharedPosts = posts;
+    books = updated;
+    if (route === 'notices' && !document.querySelector('#main input:focus')) render();
+  },
+  openStudent: (id) => {
+    location.hash = '#students/' + encodeURIComponent(id) + '/learning';
+  },
+});
 const family = familyViews({ esc, icon, btn, empty, prettyDate });
 let loginRole = location.hash === '#parent' ? 'parent' : location.hash === '#teacher' ? 'teacher' : '';
 let familyTab = 'records',
   loginError = '';
 async function selectFamilyTab(id) {
-  if (snapshot.mode !== 'parent') return;
+  if (!mail.isParent()) return;
   familyTab = id;
+  if (snapshot.mode === 'demo') {
+    render();
+    return;
+  }
   const token = ++boardToken;
   boardStatus = '';
   boardError = '';
@@ -342,7 +368,7 @@ function render() {
   if (demo) status.hidden = true;
   $('.gear').hidden = demo;
   $('#demo-exit').hidden = !demo;
-  $('.masthead').hidden = !ready || snapshot.mode === 'parent';
+  $('.masthead').hidden = !ready || mail.isParent();
   $('#main').classList.toggle('gate', !ready);
   if (!ready) {
     document.title = '로그인 · 문해와 사유';
@@ -355,10 +381,11 @@ function render() {
     });
     return;
   }
-  if (snapshot.mode === 'parent') {
+  if (mail.isParent()) {
     document.title = '학부모 · 문해와 사유';
     $('#main').innerHTML = family.portal({
-      profile: snapshot.profile,
+      profile: mail.profile(),
+      ...mail.familyProps(),
       tab: familyTab,
       books,
       loading: boardStatus === 'loading',
@@ -400,9 +427,7 @@ function render() {
   };
   $('#main').innerHTML =
     (snapshot.error ? `<div class="callout error" role="alert">${esc(snapshot.error)}</div>` : '') +
-    (demo
-      ? '<div class="sample-note"><span>연습용 화면입니다. 새로고침하면 초기화됩니다.</span><a href="/?preview=1#courses">처음부터</a></div>'
-      : '') +
+    (demo ? mail.strip() : '') +
     views[route]();
   if (snapshot.status === 'saving')
     document.querySelectorAll('#main input,#main select,#main [data-action],#main label.btn').forEach((n) => {
@@ -549,7 +574,7 @@ function renderCourses() {
              .map((s) => {
                const r = recordFor(s.id, current.id) || {};
                const link = (tab) => `#students/${s.id}/${tab}/${current.id}`;
-               return `<tr><td><a class="student-cell" href="${link('learning')}"><span class="avatar">${esc(s.name[0])}</span><span><strong>${esc(s.name)}</strong>${s.grade ? `<small>${esc(s.grade)}</small>` : ''}</span></a></td>
+               return `<tr><td><div class="mail-roster-user"><a class="student-cell" href="${link('learning')}"><span class="avatar">${esc(s.name[0])}</span><span><strong>${esc(s.name)}</strong>${s.grade ? `<small>${esc(s.grade)}</small>` : ''}</span></a>${mail.weekButton(s, current.id, recordDate)}</div></td>
         <td>${recordSelect(s.id, current.id, 'attendance', r.attendance || 'unmarked', attendanceLabels)}</td>
         <td>${recordSelect(s.id, current.id, 'homework', r.homework || 'unmarked', taskLabels)}</td>
         <td>${recordSelect(s.id, current.id, 'exam', r.exam || 'unmarked', taskLabels)}</td>
@@ -574,6 +599,7 @@ function recordSelect(sid, cid, field, value, options) {
     .join('')}</select>`;
 }
 const records = makeRecords({
+  weekButton: mail.weekButton,
   esc,
   icon,
   btn,
@@ -735,6 +761,7 @@ async function composeFeedback(studentId = '', courseId = '') {
     initialCourseId: cid,
     initialStudentId: studentId,
     date: recordDate,
+    preferenceKey: snapshot.mode === 'cloud' ? snapshot.user?.uid : '',
     teacherName: snapshot.user?.name === '강사' ? '' : snapshot.user?.name || '',
     existing: (sid, cid, date) => recordFor(sid, cid, date),
     save: async ({ studentId, courseId, date, feedback }) => {
@@ -909,7 +936,7 @@ function editPost(old) {
       };
       const share = cloud && (old ? isShared : f.get('scope') === 'public');
       if (share) {
-        await store.savePost(next);
+        await store.savePost(next, { created: !old });
         await refreshBoard();
       } else await change('posts', { ...next, studentId: f.get('studentId'), courseId: f.get('courseId') });
     },
@@ -1010,12 +1037,12 @@ document.addEventListener(
       'install-app': openInstaller,
       login: () => store.login(),
       local: () => store.useLocal(),
-      logout: () => {
+      logout: async () => {
         loginRole = '';
         loginError = '';
         history.replaceState(null, '', '#schedule');
         route = 'schedule';
-        return store.logout();
+        return store.logout(mail.logout);
       },
       account: () => {
         location.hash = '#settings';
@@ -1254,13 +1281,14 @@ store.subscribe((s) => {
     familyTab = 'records';
     books = [];
     sharedPosts = [];
+    boardLive = false;
     boardStatus = '';
     boardError = '';
     search = '';
     filterCourse = '';
     recordDate = dateKey();
     if ($('#editor').open) closeDialog();
-    document.querySelectorAll('dialog[open]:not(#installer):not(#editor)').forEach((el) => {
+    document.querySelectorAll('dialog[open]:not(#installer):not(#editor):not(.mailbox)').forEach((el) => {
       el.close();
       el.remove();
     });
@@ -1273,6 +1301,7 @@ store.subscribe((s) => {
     }
   }
   snapshot = s;
+  mail.sync();
   render();
   if (enter || switched) refreshBoard();
 });

@@ -4,3 +4,4 @@ firestore.rules
 firebase.json
 .firebase/
 firebase-debug.log
+relay/

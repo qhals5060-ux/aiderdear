@@ -1,0 +1,445 @@
+import { classWeek, sampleInbox, entries, typeNames } from './inbox-data.js';
+import { buildMessage, resolveInbox, checkBookRequest } from './communication.js';
+import { familyProjection } from './family-data.js';
+import { queuePush, togglePush, pushState, disablePush } from './push.js';
+
+const bell =
+  '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 6.5-2.5 8h17C20.5 15.5 18 15 18 9Z"/><path d="M10 20q2 3 4 0M12 2V1"/></svg>';
+const button = (label, action, attrs = '', cls = 'secondary') =>
+  `<button type="button" class="btn small ${cls}" data-inbox="${action}" ${attrs}>${label}</button>`;
+const fmt = (stamp) =>
+  new Intl.DateTimeFormat('ko-KR', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(stamp));
+export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStudent }) {
+  let key = '',
+    stop = [],
+    messages = [],
+    posts = [],
+    books = [],
+    parentDemo = false,
+    seen = new Set(),
+    filter = 'in',
+    initial = false,
+    error = '',
+    accountSeq = 0;
+  const demo = () => get().mode === 'demo',
+    parent = () => get().mode === 'parent' || (demo() && parentDemo);
+  const student = (id) => get().data.students.find((s) => s.id === id);
+  const profile = () =>
+    parentDemo && demo() ? familyProjection('demo', student('sample-student'), get().data) : get().profile;
+  const list = () => entries(messages, posts, books, parent());
+  const unread = () => list().filter((m) => m.inbound && !seen.has(m.key));
+  const dialog = document.createElement('dialog');
+  dialog.className = 'mailbox';
+  dialog.setAttribute('aria-labelledby', 'mail-title');
+  const details = document.createElement('dialog');
+  details.className = 'mailbox mail-edit';
+  details.setAttribute('aria-labelledby', 'mail-edit-title');
+  document.body.append(dialog, details);
+  function header(title, detail = false) {
+    return `<div class="dialog-header"><h2 id="${detail ? 'mail-edit-title' : 'mail-title'}">${title}</h2>${button('×', detail ? 'back' : 'close', 'aria-label="닫기"', 'ghost mail-x')}</div>`;
+  }
+  function remember() {
+    if (!demo() && key)
+      try {
+        localStorage.setItem('ms-read-v1:' + key, JSON.stringify([...seen].slice(-700)));
+      } catch {}
+  }
+  function mark(items) {
+    for (const m of items) seen.add(m.key);
+    remember();
+    refresh();
+  }
+  function bellView() {
+    const n = unread().length;
+    return `<button type="button" data-inbox="open" aria-label="알림${n ? ' · 읽지 않음 ' + n + '건' : ''}" title="알림" class="mail-bell">${bell}${n ? `<b>${Math.min(n, 99)}</b>` : ''}</button>`;
+  }
+  function refresh() {
+    for (const el of document.querySelectorAll('[data-bell-slot]')) el.innerHTML = key ? bellView() : '';
+    if (dialog.open) draw();
+    document.querySelectorAll('[data-pending-count]').forEach((n) => {
+      const count = messages.filter((m) => m.kind !== 'alert' && m.status === 'pending').length;
+      n.textContent = count + '건';
+    });
+  }
+  function feed(rows, board = false) {
+    const prev = new Set(list().map((row) => row.key)),
+      ready = board ? initial : messagesReady;
+    if (board) {
+      posts = rows.posts;
+      books = rows.books;
+      if (!initial && !hasReadState) {
+        for (const m of list().filter((m) => m.kind === 'book')) seen.add(m.key);
+        remember();
+      }
+      initial = true;
+    } else {
+      messages = rows;
+      messagesReady = true;
+    }
+    if (ready) {
+      const next = unread().find((m) => !prev.has(m.key));
+      if (next)
+        toast(
+          next.kind === 'alert'
+            ? '새 수업 알림이 도착했습니다.'
+            : parent()
+              ? '강사가 요청을 처리했습니다.'
+              : next.kind === 'book' || next.kind === 'post'
+                ? '공지사항에 새 글이 등록되었습니다.'
+                : '학부모 요청이 도착했습니다.',
+        );
+    }
+    refresh();
+  }
+  let messagesReady = false,
+    hasReadState = false;
+  function sync() {
+    const s = get(),
+      ctx = store.notificationContext();
+    const scope = demo()
+      ? 'demo'
+      : ctx
+        ? s.mode + '-' + s.user.uid + (s.mode === 'parent' ? '-' + s.profile.studentId : '')
+        : '';
+    if (scope === key) return;
+    const token = ++accountSeq;
+    stop.forEach((off) => off());
+    stop = [];
+    key = scope;
+    dialog.close();
+    details.close();
+    details.replaceChildren();
+    dialog.replaceChildren();
+    messages = [];
+    books = [];
+    posts = [];
+    parentDemo = false;
+    seen = new Set();
+    initial = false;
+    messagesReady = false;
+    hasReadState = false;
+    error = '';
+    if (!scope) {
+      refresh();
+      return;
+    }
+    if (demo()) {
+      messages = sampleInbox();
+      refresh();
+      return;
+    }
+    try {
+      const value = localStorage.getItem('ms-read-v1:' + key);
+      hasReadState = value !== null;
+      seen = new Set(JSON.parse(value || '[]'));
+    } catch {}
+    const fail = () => {
+      if (token === accountSeq) {
+        error = '알림을 불러오지 못했습니다. 연결을 확인하고 새로고침해 주세요.';
+        refresh();
+      }
+    };
+    stop.push(
+      store.watchMessages((rows) => {
+        if (token === accountSeq) feed(rows);
+      }, fail),
+    );
+    if (!parent())
+      stop.push(
+        store.watchBoard((rows) => {
+          if (token === accountSeq) {
+            feed(rows, true);
+            boardUpdate(rows);
+          }
+        }, fail),
+      );
+    refresh();
+    if (location.hash === '#inbox')
+      queueMicrotask(() => {
+        if (key === scope) open();
+      });
+  }
+  function weekButton(s, cid, date) {
+    if (!cid || (!demo() && get().mode !== 'cloud')) return '';
+    const w = classWeek(get().data, cid, date, s.id);
+    return `<span class="mail-week"><span>${w}주차</span>${button('알림 보내기', 'alert', `data-sid="${esc(s.id)}" data-week="${w}" data-cid="${esc(cid)}" data-date="${esc(date)}"`, 'ghost mail-send')}</span>`;
+  }
+  function strip() {
+    const n = messages.filter((m) => m.kind !== 'alert' && m.status === 'pending').length;
+    return `<div class="sample-note preview-mail"><span>강사 미리보기</span>${button('학부모 요청 <b data-pending-count>' + n + '건</b>', 'open')}${button('학부모 화면', 'switch')}<a href="/?preview=1#courses">초기화</a></div>`;
+  }
+  function familyProps() {
+    return {
+      bell: `<span data-bell-slot>${bellView()}</span>`,
+      preview: demo(),
+      tools: `<div class="mail-family-tools">${button('강사에게 요청 보내기', 'request', '', 'primary')}${button('도서 대출 신청', 'borrow')}${button('반납 신청', 'return')}${button('신청 내역', 'out', '', 'ghost')}</div>`,
+    };
+  }
+  function card(m) {
+    const s = student(m.studentId),
+      from = parent()
+        ? ''
+        : s
+          ? esc(s.name) + ' · ' + (s.parentName ? esc(s.parentName) + ' 보호자' : '보호자')
+          : '';
+    const notice = ['post', 'book'].includes(m.kind),
+      alert = m.kind === 'alert',
+      todo = !notice && !alert && m.status === 'pending';
+    const category =
+      notice || alert ? typeNames[m.kind] : m.kind === 'request' && parent() ? '문의' : typeNames[m.kind];
+    const status = notice || alert ? '' : todo ? '대기 중' : m.status === 'done' ? '처리 완료' : '보류';
+    const attrs = `data-key="${esc(m.key)}"`;
+    const badge = alert ? `${m.week ? m.week + '주차 · ' : ''}${esc(m.lessonDate || '')}` : status;
+    const action = notice
+      ? button('게시판 보기', 'post', attrs)
+      : !parent() && todo
+        ? button(
+            m.kind === 'request' ? '답변하기' : m.kind === 'borrow' ? '대출 처리' : '반납 처리',
+            'resolve',
+            attrs,
+            'primary',
+          )
+        : '';
+    const link =
+      !parent() && s
+        ? `<a data-inbox="student" href="#students/${esc(s.id)}/${m.kind === 'request' || alert ? 'learning' : 'loans'}">학생 기록</a>`
+        : '';
+    const fresh = m.inbound && !seen.has(m.key);
+    return `<article class="mail-card ${fresh ? 'is-new' : ''}"><div class="mail-line"><strong>${category}</strong>${badge ? `<span>${badge}</span>` : ''}<time>${fmt(m.date)}</time></div>
+    ${from ? `<div class="mail-from">${from}</div>` : ''}${m.book ? `<b class="mail-title">${esc(m.book)}</b>` : ''}${m.body ? `<p>${esc(m.body)}</p>` : ''}
+    ${m.reply ? `<p class="mail-reply"><b>강사 답변</b> ${esc(m.reply)}</p>` : ''}
+    <div class="mail-actions">${link}${fresh ? button('읽음', 'read', attrs, 'ghost') : ''}${action}</div></article>`;
+  }
+  function draw() {
+    const items = list().filter((m) =>
+      filter === 'in' ? m.inbound : parent() ? m.kind !== 'alert' : m.kind === 'alert',
+    );
+    const pos = dialog.querySelector('.mail-feed')?.scrollTop || 0;
+    dialog.innerHTML =
+      header('알림') +
+      `<div class="mail-nav">${button('받은 알림' + (unread().length ? ' ' + unread().length : ''), 'open', 'aria-pressed="' + (filter === 'in') + '"', 'ghost')}${button(parent() ? '신청 내역' : '보낸 알림', 'out', 'aria-pressed="' + (filter === 'out') + '"', 'ghost')}${filter === 'in' && unread().length ? button('모두 읽음', 'all', '', 'ghost') : ''}</div>
+  <div class="mail-feed">${error ? `<p class="callout error">${esc(error)}</p>` : ''}${items.map(card).join('') || '<div class="empty-state">아직 내역이 없습니다.</div>'}</div>
+  ${demo() ? `<div class="mail-bottom">${button(parent() ? '강사 화면 보기' : '학부모 화면 보기', 'switch')}</div>` : `<div class="mail-bottom"><span>이 기기에서 알림 받기</span>${button(pushState(store.notificationContext()), 'push')}</div>`}`;
+    dialog.querySelector('.mail-feed').scrollTop = pos;
+  }
+  function open(tab = 'in') {
+    if (!key) return;
+    filter = tab;
+    draw();
+    dialog.querySelector('.mail-feed').scrollTop = 0;
+    if (!dialog.open) dialog.showModal();
+  }
+  function form(title, html, submit, action) {
+    const token = accountSeq;
+    details.innerHTML =
+      header(title, true) +
+      `<form class="mail-form">${html}<div class="mail-error" aria-live="polite"></div><div class="mail-actions">${button('취소', 'back')}<button type="submit" class="btn primary">${submit}</button></div></form>`;
+    const f = details.querySelector('form');
+    f.onsubmit = async (event) => {
+      event.preventDefault();
+      if (f.dataset.busy) return;
+      const submit = f.querySelector('[type=submit]');
+      submit.disabled = true;
+      f.dataset.busy = '1';
+      try {
+        const result = await action(Object.fromEntries(new FormData(f)));
+        if (token !== accountSeq) return;
+        details.close();
+        refresh();
+        toast(result);
+      } catch (e) {
+        if (token === accountSeq)
+          f.querySelector('.mail-error').textContent = e.message || '저장하지 못했습니다.';
+      } finally {
+        delete f.dataset.busy;
+        submit.disabled = false;
+      }
+    };
+    details.showModal();
+  }
+  details.addEventListener('cancel', (e) => {
+    if (details.querySelector('form')?.dataset.busy) e.preventDefault();
+  });
+  details.addEventListener('close', () => {
+    if (!details.open) details.replaceChildren();
+  });
+  dialog.addEventListener('close', () => {
+    if (location.hash === '#inbox')
+      history.replaceState(null, '', location.pathname + location.search + '#schedule');
+  });
+
+  async function notify(m, kind, ctx) {
+    if (!ctx) return true;
+    const familyKey = ctx.familyKey || student(m.studentId)?.parentKey;
+    try {
+      await queuePush(ctx, kind, m.id, ctx.ownerId, familyKey);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  async function send(input) {
+    const ctx = store.notificationContext();
+    if (input.kind === 'borrow' || input.kind === 'return') {
+      const same = messages.some(
+        (m) =>
+          m.status === 'pending' &&
+          m.kind === input.kind &&
+          (input.kind === 'borrow'
+            ? m.book.replace(/\s/g, '') === input.book.replace(/\s/g, '')
+            : m.loanId === input.loanId),
+      );
+      if (same) throw Error('이미 신청한 도서입니다. 신청 내역을 확인해 주세요.');
+    }
+    const msg = demo()
+      ? buildMessage(input, {
+          id: crypto.randomUUID(),
+          studentId: input.studentId || 'sample-student',
+          ownerId: 'demo',
+        })
+      : await store.sendMessage(input);
+    if (demo()) {
+      if (parent()) checkBookRequest(profile().loans, msg);
+      messages = [msg, ...messages];
+      refresh();
+    }
+    const pushed = await notify(msg, input.kind === 'alert' ? 'alert' : 'request', ctx);
+    const text = input.kind === 'alert' ? '학부모에게 알림을 보냈습니다.' : '강사에게 신청을 보냈습니다.';
+    return demo()
+      ? '미리보기에서만 반영했습니다.'
+      : pushed
+        ? text
+        : '사이트에 전달했습니다. 기기 알림은 예약하지 못했습니다.';
+  }
+  function compose(kind, el) {
+    const alert = kind === 'alert',
+      s = student(el.dataset.sid);
+    if (alert) {
+      if (!s) return;
+      if (!s.parentKey && !demo()) {
+        dialog.close();
+        openStudent(s.id);
+        toast('학부모 연결 코드를 먼저 발급해 주세요.');
+        return;
+      }
+      if (demo() && s.id !== 'sample-student') throw Error('김윤환 학생에게 연습용 알림을 보내 보세요.');
+    }
+    const openLoans = parent() ? profile().loans.filter((l) => !l.returnedAt && l.id) : [];
+    if (kind === 'return' && !openLoans.length) {
+      toast('반납할 도서가 없습니다.');
+      return;
+    }
+    const who = alert
+      ? `<p class="mail-context">${esc(s.name)} · ${s.parentName ? esc(s.parentName) + ' 보호자님' : '학부모님'}</p><div class="mail-pair"><label>수업 주차<input type="number" name="week" min="1" max="999" value="${Number(el.dataset.week)}" required></label><label>수업일<input name="lessonDate" type="date" value="${esc(el.dataset.date)}" required></label></div>`
+      : '';
+    const book =
+      kind === 'borrow'
+        ? '<label>도서명<input required name="book" placeholder="대출할 책 제목" maxlength="300"></label>'
+        : kind === 'return'
+          ? `<label>반납 도서<select name="loanId" required>${openLoans.map((l) => `<option value="${esc(l.id)}" ${l.id === el.dataset.id ? 'selected' : ''}>${esc(l.title)} · ${esc(l.borrowedAt)}</option>`).join('')}</select></label>`
+          : '';
+    const text = alert ? '이번 수업의 학습 기록을 확인해 주세요.' : '';
+    const title = alert ? '알림 보내기' : kind === 'request' ? '강사에게 요청 보내기' : typeNames[kind];
+    form(
+      title,
+      who +
+        book +
+        `<label>${alert ? '알림 내용' : book ? '덧붙일 말 · 선택' : '요청 내용'}<textarea name="body" rows="4" maxlength="1200" ${book ? '' : 'required'} placeholder="${alert ? '학부모에게 전할 내용' : '강사에게 남길 내용을 입력하세요.'}">${text}</textarea></label>`,
+      demo() ? '연습 전송' : alert ? '알림 보내기' : book ? '신청하기' : '요청 보내기',
+      async (f) => {
+        if (kind === 'return') f.book = openLoans.find((l) => l.id === f.loanId)?.title;
+        if (alert) {
+          f.week = Number(f.week);
+          f.studentId = s.id;
+        }
+        return send({ ...f, kind });
+      },
+    );
+  }
+  function resolve(m) {
+    const label = m.kind === 'request' ? '답변 및 처리' : m.kind === 'borrow' ? '대출 처리' : '반납 처리';
+    form(
+      label,
+      `<div class="mail-context">${esc(student(m.studentId)?.name || '학생')} · ${typeNames[m.kind]}<p>${esc([m.book, m.body].filter(Boolean).join('\n'))}</p></div><label>처리 결과<select name="status"><option value="done">${m.kind === 'request' ? '처리 완료' : m.kind === 'borrow' ? '대출 승인 · 대출 기록 추가' : '반납 확인 · 반납 기록 저장'}</option><option value="declined">보류</option></select></label><label>학부모에게 남길 답변<textarea rows="3" name="reply" maxlength="600" ${m.kind === 'request' ? 'required' : ''}></textarea></label>`,
+      demo() ? '연습 처리' : '처리 결과 보내기',
+      async (f) => {
+        const ctx = store.notificationContext();
+        if (demo()) {
+          const result = resolveInbox(get().data, m, f);
+          await store.save(result.data);
+          messages = messages.map((x) => (x.id === m.id ? result.message : x));
+        } else await store.resolveMessage(m.id, f);
+        mark([m]);
+        const pushed = await notify(m, 'result', ctx);
+        return demo()
+          ? '미리보기에서 처리했습니다.'
+          : pushed
+            ? '처리 결과를 전달했습니다.'
+            : '처리했습니다. 기기 알림은 예약하지 못했습니다.';
+      },
+    );
+  }
+  document.addEventListener('click', async (event) => {
+    const el = event.target.closest('[data-inbox]');
+    if (!el || !key) return;
+    const name = el.dataset.inbox,
+      m = list().find((m) => m.key === el.dataset.key);
+    try {
+      if (name === 'switch' && demo()) {
+        dialog.close();
+        parentDemo = !parentDemo;
+        render();
+        refresh();
+      } else if (name === 'open' || name === 'out') open(name === 'open' ? 'in' : 'out');
+      else if (name === 'all') mark(unread());
+      else if (name === 'read' && m) mark([m]);
+      else if (name === 'close' || name === 'student') dialog.close();
+      else if (name === 'back' && !details.querySelector('form')?.dataset.busy) details.close();
+      else if (name === 'post' && m) {
+        mark([m]);
+        dialog.close();
+        location.hash = m.kind === 'book' ? '#notices/library' : '#notices';
+      } else if (name === 'resolve' && m && !parent()) resolve(m);
+      else if (name === 'push' && !demo()) {
+        el.disabled = true;
+        let result;
+        try {
+          result = await togglePush(store.notificationContext());
+        } finally {
+          el.disabled = false;
+          refresh();
+        }
+        toast(result);
+      } else if (
+        (parent() && ['request', 'borrow', 'return'].includes(name)) ||
+        (!parent() && name === 'alert')
+      )
+        compose(name, el);
+    } catch (e) {
+      toast(e.message || '다시 시도해 주세요.', true);
+    }
+  });
+  window.addEventListener('hashchange', () => {
+    if (key && location.hash === '#inbox') open();
+  });
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    if (event.data?.type === 'open-inbox' && key) open();
+  });
+  return {
+    sync,
+    refresh,
+    weekButton,
+    strip,
+    profile,
+    familyProps,
+    bellView,
+    isParent: parent,
+    logout: () => disablePush(store.notificationContext()).catch(() => {}),
+  };
+}

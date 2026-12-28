@@ -86,7 +86,7 @@ export function makeRecords(ctx) {
     const top =
       `<a class="back-link" href="#students">← 학생 목록</a>` +
       header(s.name, btn('학생 편집', 'student-edit', 'secondary', attrs(s.id)), titleMeta) +
-      `<div class="student-subline">${courseLinks(s)}${parent ? `<span class="item-meta">${s.parentName ? '학부모' : '연락처'} ${parent}</span>` : ''}</div>` +
+      `<div class="student-subline">${courseLinks(s)}${ctx.weekButton?.(s, cid, recordDate) || ''}${parent ? `<span class="item-meta">${s.parentName ? '학부모' : '연락처'} ${parent}</span>` : ''}</div>` +
       (s.notes
         ? `<details class="student-notes"><summary>학생 메모</summary><p>${esc(s.notes)}</p></details>`
         : '') +

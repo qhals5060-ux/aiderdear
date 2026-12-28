@@ -1,0 +1,70 @@
+import { validDate, validateData } from './academy-domain.js';
+
+export const validInboxId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+function field(value = '', max, label, required = false) {
+  if (typeof value !== 'string' || (required && !value.trim()) || value.trim().length > max)
+    throw Error(`${label}을(를) 확인해 주세요. 최대 ${max}자까지 입력할 수 있습니다.`);
+  return value.trim();
+}
+
+// Identity always comes from the active session, never from arbitrary form attributes.
+export function buildMessage(input, { id, ownerId, studentId, familyKey = '' }, nowISO = new Date().toISOString()) {
+  if (!validInboxId(id) || !validInboxId(studentId) || !validInboxId(ownerId))
+    throw Error('학생과 강사 연결을 확인해 주세요.');
+  const { kind } = input;
+  if (!['request', 'borrow', 'return', 'alert'].includes(kind)) throw Error('요청 종류를 확인해 주세요.');
+  const isBook = kind === 'borrow' || kind === 'return';
+  const body = field(input.body, 1200, '내용', !isBook);
+  const book = isBook ? field(input.book, 300, '도서명', true) : '';
+  const loanId = kind === 'return' ? input.loanId : '';
+  if (kind === 'return' && !validInboxId(loanId)) throw Error('반납할 대출 기록을 선택해 주세요.');
+  const week = kind === 'alert' ? (input.week ?? 0) : 0;
+  const lessonDate = kind === 'alert' ? (input.lessonDate ?? '') : '';
+  if (!Number.isInteger(week) || week < 0 || week > 999) throw Error('주차는 0~999 사이의 정수로 입력해 주세요.');
+  if (lessonDate !== '' && !validDate(lessonDate)) throw Error('수업일을 확인해 주세요.');
+  return {
+    id, ownerId, studentId, familyKey, kind, body, book, loanId, week, lessonDate,
+    createdAt: nowISO, status: 'pending', reply: '', resolvedAt: null,
+  };
+}
+
+function normalizeBook(book) {
+  return book.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+}
+// Parent profile loans already belong to a single student. Teacher workspaces must be filtered first.
+export function checkBookRequest(loans, message) {
+  if (message.kind === 'borrow') {
+    const title = normalizeBook(message.book);
+    if (loans.some((l) => !l.returnedAt && normalizeBook(l.title) === title))
+      throw Error('이미 대출 중인 도서입니다.');
+  }
+  if (message.kind === 'return') {
+    const loan = loans.find((l) => l.id === message.loanId);
+    if (!loan || loan.returnedAt || loan.title.trim() !== message.book)
+      throw Error('반납할 도서가 대출 기록과 일치하지 않거나 이미 반납되었습니다.');
+  }
+}
+
+// Deterministic IDs keep transaction retries side-effect free. The request and loan
+// live in separate collections, so the same ID can be used for both.
+export function resolveInbox(data, message, decision, nowISO = new Date().toISOString()) {
+  if (message.status !== 'pending' || message.resolvedAt != null) throw Error('이미 처리된 요청입니다.');
+  if (!['request', 'borrow', 'return'].includes(message.kind)) throw Error('처리할 수 없는 요청입니다.');
+  if (!data.students.some((s) => s.id === message.studentId)) throw Error('등록된 학생을 찾을 수 없습니다.');
+  const { status } = decision;
+  if (!['done', 'declined'].includes(status)) throw Error('처리 상태를 확인해 주세요.');
+  const reply = field(decision.reply, 600, '답변');
+  const result = { ...message, status, reply, resolvedAt: nowISO };
+  if (status === 'declined' || message.kind === 'request') return { data, message: result };
+  const { studentId, book, loanId, id } = message;
+  checkBookRequest(data.loans.filter((l) => l.studentId === studentId), message);
+  const today = new Date(Date.parse(nowISO) + 9 * 3600_000).toISOString().slice(0, 10);
+  let loans;
+  if (message.kind === 'borrow') {
+    if (data.loans.some((l) => l.id === id)) throw Error('이미 처리한 대출 요청입니다.');
+    loans = [...data.loans, { id, studentId, title: book, borrowedAt: today, returnedAt: '', dueAt: '' }];
+  } else {
+    loans = data.loans.map((l) => l.id === loanId && l.studentId === studentId ? { ...l, returnedAt: today } : l);
+  }
+  return { data: validateData({ ...data, loans }), message: result };
+}

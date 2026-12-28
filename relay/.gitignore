@@ -1,0 +1,9 @@
+private/
+.wrangler/
+*.log
+*.pem
+*.env*
+*.secrets*
+secrets.json
+registration.json
+.dev.vars*

@@ -2,8 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function verifiedGoogle() {
-      return request.auth != null && request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider == 'google.com';
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
     }
     function member() {
       return verifiedGoogle()
@@ -63,8 +63,57 @@ service cloud.firestore {
         || (activeFamily() && sessionKey() == key);
       allow list: if false;
       allow create: if validView(request.resource.data);
-      allow update: if owner(resource.data.ownerId) && validView(request.resource.data);
+      // A family key scopes its inbox history to a single student.
+      allow update: if owner(resource.data.ownerId) && validView(request.resource.data)
+        && request.resource.data.studentId == resource.data.studentId;
       allow delete: if owner(resource.data.ownerId);
+    }
+    match /academyOwners/{uid}/inbox/{itemId} {
+      function familyReader() {
+        // Only a query constrained by the current family key can be authorized.
+        return activeFamily() && familyData().ownerId == uid
+          && resource.data.familyKey == sessionKey();
+      }
+      function validItem(p) {
+        return p.keys().hasOnly(['id','ownerId','studentId','familyKey','kind','body','book','loanId',
+                                 'week','lessonDate','createdAt','status','reply','resolvedAt'])
+          && itemId.matches('^[A-Za-z0-9_-]{1,100}$') && p.id == itemId && p.ownerId == uid
+          && familyKey(p.familyKey) && p.studentId is string && p.studentId.matches('^[A-Za-z0-9_-]{1,100}$')
+          && p.body is string && p.body.size() <= 1200 && p.book is string && p.book.size() <= 300
+          && p.loanId is string && p.week is int && p.week >= 0 && p.week <= 999
+          && p.lessonDate is string && p.createdAt == request.time
+          && p.status == 'pending' && p.reply == '' && p.resolvedAt == null;
+      }
+      function fromParent(p) {
+        return activeFamily() && p.familyKey == sessionKey()
+          && familyData().ownerId == uid && p.studentId == familyData().studentId
+          && p.week == 0 && p.lessonDate == ''
+          && ((p.kind == 'request' && p.body.trim().size() > 0 && p.book == '' && p.loanId == '')
+              || (p.kind == 'borrow' && p.book.trim().size() > 0 && p.loanId == '')
+              || (p.kind == 'return' && p.book.trim().size() > 0 && p.loanId.matches('^[A-Za-z0-9_-]{1,100}$')));
+      }
+      function linkedStudent(p) {
+        let view = get(/databases/$(database)/documents/familyViews/$(p.familyKey)).data;
+        return view.ownerId == uid && view.studentId == p.studentId;
+      }
+      function fromTeacher(p) {
+        return owner(uid) && p.kind == 'alert' && p.body.trim().size() > 0 && p.book == '' && p.loanId == ''
+          && (p.lessonDate == '' || p.lessonDate.matches('^[0-9]{4}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])$'))
+          && linkedStudent(p);
+      }
+      function resolution(p) {
+        return owner(uid) && resource.data.ownerId == uid && resource.data.id == itemId
+          && resource.data.kind in ['request','borrow','return'] && resource.data.status == 'pending'
+          && p.diff(resource.data).affectedKeys().hasOnly(['status','reply','resolvedAt'])
+          && p.status in ['done','declined'] && p.reply is string && p.reply.size() <= 600
+          && p.resolvedAt == request.time;
+      }
+      allow get: if owner(uid) || (familyReader() && resource.data.studentId == familyData().studentId);
+      allow list: if owner(uid) || familyReader();
+      allow create: if validItem(request.resource.data)
+        && (fromParent(request.resource.data) || fromTeacher(request.resource.data));
+      allow update: if resolution(request.resource.data);
+      allow delete: if false;
     }
     function validData(data) {
       return data is map
@@ -151,6 +200,85 @@ service cloud.firestore {
           && owner(getAfter(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
         allow delete: if owner(get(/databases/$(database)/documents/academyLibrary/$(bookId)).data.ownerId);
       }
+    }
+    // Relay accounts are provisioned outside the application. Clients cannot
+    // grant, inspect, or remove their own relay authorization.
+    function relay() {
+      return parent() && exists(/databases/$(database)/documents/pushRelay/$(request.auth.uid));
+    }
+    match /pushRelay/{uid} {
+      allow read, write: if false;
+    }
+    match /pushDevices/{deviceId} {
+      function validSubscription(s) {
+        return s is map && s.keys().hasOnly(['endpoint','keys'])
+          && s.endpoint is string && s.endpoint.size() <= 4096
+          && s.endpoint.matches('^https://[A-Za-z0-9.-]+/[^\\s]+$')
+          && s.keys is map && s.keys.keys().hasOnly(['auth','p256dh'])
+          && s.keys.auth is string && s.keys.auth.matches('^[A-Za-z0-9_-]{1,128}={0,2}$')
+          && s.keys.p256dh is string && s.keys.p256dh.matches('^[A-Za-z0-9_-]{1,256}={0,2}$');
+      }
+      function registerDevice(p) {
+        return request.auth != null && p.userId == request.auth.uid
+          && deviceId.matches('^[A-Za-z0-9_-]{1,100}$')
+          && p.keys().hasOnly(['userId','ownerId','role','familyKey','subscription','createdAt','teacherEmail'])
+          && p.createdAt == request.time && validSubscription(p.subscription)
+          && ((p.role == 'teacher' && owner(p.ownerId) && p.familyKey == ''
+               && p.teacherEmail is string && p.teacherEmail == request.auth.token.email)
+              || (p.role == 'parent' && !('teacherEmail' in p) && activeFamily() && p.familyKey == sessionKey()
+                  && p.ownerId == familyData().ownerId));
+      }
+      function activeDevice(p) {
+        return (p.role == 'teacher' && p.ownerId == p.userId && p.familyKey == ''
+                && p.teacherEmail is string
+                && exists(/databases/$(database)/documents/teacherAccess/$(p.teacherEmail)))
+          || (p.role == 'parent' && familyKey(p.familyKey)
+              && get(/databases/$(database)/documents/familySessions/$(p.userId)).data.key == p.familyKey
+              && get(/databases/$(database)/documents/familyViews/$(p.familyKey)).data.ownerId == p.ownerId);
+      }
+      function ownDevice() {
+        return request.auth != null && request.auth.uid == resource.data.userId;
+      }
+      allow create: if registerDevice(request.resource.data);
+      allow update: if false;
+      allow delete: if ownDevice() || relay();
+      allow get: if ownDevice() || (relay() && activeDevice(resource.data));
+      // Before delivery the relay checks each candidate with a single get.
+      allow list: if relay();
+    }
+    match /pushJobs/{jobId} {
+      function validJob(p) {
+        return p.keys().hasOnly(['ownerId','kind','refId','familyKey','createdAt','status'])
+          && p.refId is string && p.refId.matches('^[A-Za-z0-9_-]{1,100}$')
+          && p.ownerId is string && p.ownerId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && jobId == p.kind + '_' + p.refId && p.createdAt == request.time && p.status == 'pending';
+      }
+      function publishedBy(p) {
+        return owner(p.ownerId) && p.familyKey == ''
+          && ((p.kind == 'post' && getAfter(/databases/$(database)/documents/academyNotices/$(p.refId)).data.ownerId == p.ownerId)
+              || (p.kind == 'book' && getAfter(/databases/$(database)/documents/academyLibrary/$(p.refId)).data.ownerId == p.ownerId));
+      }
+      function inboxAuthor(p) {
+        let item = getAfter(/databases/$(database)/documents/academyOwners/$(p.ownerId)/inbox/$(p.refId)).data;
+        return item.ownerId == p.ownerId && item.id == p.refId
+          && familyKey(p.familyKey) && p.familyKey == item.familyKey
+          && ((p.kind == 'request' && activeFamily() && sessionKey() == p.familyKey
+               && familyData().ownerId == p.ownerId && familyData().studentId == item.studentId
+               && item.kind in ['request','borrow','return'])
+              || (owner(p.ownerId) && ((p.kind == 'alert' && item.kind == 'alert')
+                  || (p.kind == 'result' && item.kind in ['request','borrow','return']
+                      && item.status in ['done','declined']))));
+      }
+      function finishing(p) {
+        return relay() && p.status in ['pending','done']
+          && !p.diff(resource.data).affectedKeys().hasAny(['ownerId','kind','refId','familyKey','createdAt']);
+      }
+      allow create: if validJob(request.resource.data)
+        && ((request.resource.data.kind in ['post','book'] && publishedBy(request.resource.data))
+            || (request.resource.data.kind in ['alert','result','request'] && inboxAuthor(request.resource.data)));
+      allow get, list: if relay();
+      allow update: if finishing(request.resource.data);
+      allow delete: if false;
     }
     // Former personal, couple, consulting and research paths are retired.
     match /{document=**} { allow read, write: if false; }

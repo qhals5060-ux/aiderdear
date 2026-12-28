@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { run } from '../worker.mjs';
+
+const documents = 'projects/aiderdear-1bbca/databases/(default)/documents';
+const api = 'https://firestore.googleapis.com/v1/';
+const time = Date.parse('2027-02-01T00:00:00Z');
+const key = 'c'.repeat(64);
+const str = (stringValue) => ({ stringValue });
+const stamp = (ms) => ({ timestampValue: new Date(ms).toISOString() });
+const response = (status, value) => ({ status, ok: status >= 200 && status < 300, json: async () => structuredClone(value) });
+let counter = 0;
+
+function fixture(kind, age = 1000) {
+  let revision = 0;
+  const env = { REFRESH_TOKEN: 'synthetic-' + (++counter) };
+  const writes = [], deliveries = [], verified = [], queries = [];
+  const devices = new Map(), revoked = new Set(), codes = new Map();
+  const job = {
+    name: documents + '/pushJobs/' + kind + '_msg',
+    fields: {
+      ownerId: str('a'), kind: str(kind), refId: str('msg'), status: str('pending'),
+      familyKey: str(['post', 'book'].includes(kind) ? '' : key), createdAt: stamp(time - age),
+    }, updateTime: new Date(time - age).toISOString(),
+  };
+  const device = (id, ownerId, role = 'teacher', familyKey = role === 'teacher' ? '' : key) => {
+    const name = documents + '/pushDevices/' + id;
+    devices.set(name, {
+      name, updateTime: job.updateTime,
+      fields: {
+        ownerId: str(ownerId), userId: str(role === 'teacher' ? ownerId : id), role: str(role), familyKey: str(familyKey),
+        subscription: { mapValue: { fields: {
+          endpoint: str('https://push.example.invalid/' + id),
+          keys: { mapValue: { fields: { auth: str('synthetic'), p256dh: str('synthetic') } } },
+        } } },
+      },
+    });
+  };
+  const mock = { refreshes: 0, race: false };
+  const request = async (url, options) => {
+    if (url.startsWith('https://securetoken.googleapis.com/v1/token?')) {
+      mock.refreshes++;
+      assert.equal(new URLSearchParams(options.body).get('refresh_token'), env.REFRESH_TOKEN);
+      return response(200, { id_token: 'synthetic', expires_in: '3600' });
+    }
+    assert.ok(url.startsWith(api + documents));
+    assert.equal(options.headers.Authorization, 'Bearer synthetic');
+    const [path, search] = url.slice(api.length).split('?');
+    if (options.method === 'POST') {
+      assert.equal(path, documents + ':runQuery');
+      const { structuredQuery: q } = JSON.parse(options.body);
+      const { collectionId } = q.from[0];
+      queries.push(collectionId);
+      const { field, value } = q.where.fieldFilter;
+      assert.ok(q.limit > 0 && q.limit <= 5);
+      const cursor = q.startAt?.values[0].referenceValue || '';
+      assert.deepEqual(q.orderBy, [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }]);
+      if (cursor) assert.equal(q.startAt.before, false);
+      assert.ok(['pushJobs', 'pushDevices'].includes(collectionId));
+      const rows = collectionId === 'pushJobs' ? [job] : [...devices.values()];
+      return response(200, rows.filter((doc) => doc.fields[field.fieldPath].stringValue === value.stringValue && doc.name > cursor)
+        .sort((a,b) => a.name < b.name ? -1 : 1).slice(0, q.limit).map((doc) => ({
+          document: q.select ? { ...doc, fields: Object.fromEntries(q.select.fields.map(({fieldPath}) => [fieldPath,doc.fields[fieldPath]])) } : doc,
+        })));
+    }
+    const device = devices.get(path);
+    if (options.method === 'GET') {
+      assert.ok(device);
+      const id = path.split('/').pop();
+      verified.push(id);
+      return revoked.has(id) ? response(403) : response(200, device);
+    }
+    const params = new URLSearchParams(search);
+    assert.equal(params.get('currentDocument.updateTime'), (device || job).updateTime);
+    if (options.method === 'DELETE') {
+      assert.ok(devices.delete(path));
+      return response(200, {});
+    }
+    assert.equal(options.method, 'PATCH');
+    assert.equal(path, job.name);
+    if (mock.race) return response(409);
+    const { fields } = JSON.parse(options.body);
+    assert.deepEqual(params.getAll('updateMask.fieldPaths'), Object.keys(fields));
+    assert.ok(Object.keys(fields).every((k) => ['status', 'cursor', 'leaseUntil', 'attempts', 'retryDevice'].includes(k)));
+    Object.assign(job.fields, fields);
+    job.updateTime = new Date(time + ++revision).toISOString();
+    writes.push(fields);
+    return response(200, job);
+  };
+  const send = async (sub, payload) => {
+    const id = sub.endpoint.split('/').pop();
+    deliveries.push({ id, payload });
+    return { status: codes.get(id) || 201 };
+  };
+  return Object.assign(mock, { writes, deliveries, verified, queries, devices, revoked, codes, device, job,
+    tick: (dryRun = false) => run(env, { request, send, now: () => time, dryRun }) });
+}
+
+test('cron only, read-only smoke uses no device or mutation rights and caches authorization', async () => {
+  assert.equal(worker.fetch, undefined);
+  const f = fixture('request');
+  f.device('teacher', 'a');
+  assert.equal((await f.tick(true)).jobs, 1);
+  await f.tick(true);
+  assert.deepEqual(f.queries, ['pushJobs', 'pushJobs']);
+  assert.equal(f.refreshes, 1);
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.deliveries, []);
+});
+
+for (const kind of ['alert', 'result', 'request', 'post', 'book']) {
+  test(kind + ' only reaches matching, currently authorized devices with an opaque payload', async () => {
+    const f = fixture(kind);
+    f.device('t1', 'a');
+    f.device('t2', 'b');
+    f.device('p1', 'a', 'parent');
+    f.device('p2', 'b', 'parent');
+    f.device('p3', 'a', 'parent', 'd'.repeat(64));
+    f.device('p4', 'a', 'parent');
+    f.revoked.add('p4');
+    const parents = ['alert', 'result'].includes(kind);
+    const expected = parents ? ['p1'] : kind === 'request' ? ['t1'] : ['t1', 't2'];
+    assert.equal((await f.tick()).done, 1);
+    assert.deepEqual(f.deliveries, expected.map((id) => ({ id, payload: { kind, id: kind + '_msg' } })));
+    if (parents) assert.deepEqual(f.verified, ['p1', 'p4']);
+    assert.equal((await f.tick()).jobs, 0);
+  });
+}
+
+test('large broadcasts continue by name across bounded ticks without sending twice', async () => {
+  const f = fixture('post');
+  for (let i = 0; i < 9; i++) f.device('device' + i, 'teacher' + i);
+  for (let i = 0; i < 3; i++) assert.equal((await f.tick()).attempted, 3);
+  assert.equal(f.job.fields.status.stringValue, 'done');
+  assert.equal(new Set(f.deliveries.map((x) => x.id)).size, 9);
+  assert.equal(f.deliveries.length, 9);
+});
+
+test('expired subscriptions are deleted conditionally and transient failures retry just the failed device', async () => {
+  const f = fixture('book');
+  for (const id of ['a','b','c','d']) f.device(id, id);
+  f.codes.set('b', 503);
+  f.codes.set('c', 410);
+  f.codes.set('d', 404);
+  assert.equal((await f.tick()).deferred, 1);
+  f.codes.delete('b');
+  const second = await f.tick();
+  assert.equal(second.expired, 2);
+  assert.equal(f.devices.size, 2);
+  assert.deepEqual(f.deliveries.map((x) => x.id), ['a','b','b','c','d']);
+  assert.equal(f.job.fields.status.stringValue, 'done');
+});
+
+test('permanent transient outage is bounded, and skipped device pages still advance', async () => {
+  const f = fixture('alert');
+  for (const id of ['a', 'b', 'c', 'd', 'e']) {
+    f.device(id, 'a', 'parent');
+    if (id !== 'e') f.revoked.add(id);
+  }
+  f.codes.set('e', 429);
+  const first = await f.tick();
+  assert.equal(first.scanned, 4);
+  assert.equal(first.attempted, 0);
+  for (let i = 0; i < 3; i++) await f.tick();
+  assert.equal(f.job.fields.status.stringValue, 'done');
+  assert.deepEqual(f.deliveries.map((x) => x.id), ['e','e','e']);
+});
+
+test('stale jobs are closed and concurrent claims never deliver', async () => {
+  const f = fixture('post', 86401_000);
+  f.device('id', 'a');
+  assert.equal((await f.tick()).done, 1);
+  assert.deepEqual(f.queries, ['pushJobs']);
+  const active = fixture('post');
+  active.device('id', 'a');
+  active.race = true;
+  assert.equal((await active.tick()).attempted, 0);
+  active.race = false;
+  active.job.fields.leaseUntil = stamp(time + 1);
+  assert.equal((await active.tick()).attempted, 0);
+  assert.deepEqual(active.deliveries, []);
+});

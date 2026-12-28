@@ -1,5 +1,6 @@
 import { demoData } from './academy-demo.js';
 import { familyKey, familyChanges } from './family-data.js';
+import { buildMessage, checkBookRequest, resolveInbox, validInboxId } from './communication.js';
 import {
   MAX_FILE_SIZE,
   CHUNK_SIZE,
@@ -157,7 +158,11 @@ const chunkRef = (owner, id, index) =>
   firebase.doc(cloud, 'academyOwners', owner, 'files', id, 'chunks', String(index).padStart(3, '0'));
 const bookChunk = (id, i) => firebase.doc(cloud, 'academyLibrary', id, 'chunks', String(i).padStart(3, '0'));
 let stopParentWatch = null;
+let linkedFamilyKey = '';
+const activeFeeds = new Set();
 function stopParent() {
+  for (const stop of activeFeeds) stop();
+  linkedFamilyKey = '';
   if (stopParentWatch) stopParentWatch();
   stopParentWatch = null;
   state = { ...state, profile: null };
@@ -182,6 +187,17 @@ function checkLibraryAccess() {
   cloudOwner();
 }
 const invalidParent = '휴대폰 번호와 연결 코드를 확인해 주세요. 재발급된 코드는 이전 코드를 대신합니다.';
+async function finishCleanup(task) {
+  let timer;
+  try {
+    await Promise.race([
+      task.catch(() => {}),
+      new Promise((resolve) => { timer = setTimeout(resolve, 1800); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function readFamily(user, key) {
   stopParent();
   const token = ++generation;
@@ -197,12 +213,13 @@ async function readFamily(user, key) {
   const first = await firebase.getDocFromServer(doc);
   assertSession(token);
   if (!first.exists()) throw Error(invalidParent);
+  linkedFamilyKey = key;
   set({ user: { uid: user.uid }, mode: 'parent', status: 'ready', profile: first.data(), error: '' });
   const lostAccess = async () => {
     if (token !== generation) return;
     signedOut('학부모 연결이 해제되었습니다. 새 연결 코드를 발급받아 주세요.');
     if (auth?.currentUser?.uid === user.uid) {
-      await firebase.deleteDoc(sessionDoc(user.uid)).catch(() => {});
+      await finishCleanup(firebase.deleteDoc(sessionDoc(user.uid)));
       if (auth.currentUser?.uid === user.uid) await firebase.signOut(auth);
     }
   };
@@ -247,6 +264,169 @@ function cloudOwner() {
   if (!isTeacher(auth?.currentUser) || auth.currentUser.uid !== state.user?.uid || state.mode !== 'cloud')
     throw new Error('Google 계정으로 로그인해 주세요.');
   return auth.currentUser.uid;
+}
+function notificationContext() {
+  if (!auth?.currentUser || state.user?.uid !== auth.currentUser.uid) return null;
+  if (state.mode === 'cloud' && loaded && isTeacher(auth.currentUser))
+    return { firebase, cloud, auth, ownerId: cloudOwner(), familyKey: '' };
+  if (
+    state.mode === 'parent' && auth.currentUser.isAnonymous && state.profile &&
+    /^[a-f0-9]{64}$/.test(linkedFamilyKey) && validInboxId(state.profile.ownerId)
+  )
+    return { firebase, cloud, auth, ownerId: state.profile.ownerId, familyKey: linkedFamilyKey };
+  return null;
+}
+const inbox = (owner) => firebase.collection(cloud, 'academyOwners', owner, 'inbox');
+const publicMessage = ({ familyKey: _key, ...item }) => item;
+function fromInbox(doc, owner, key) {
+  const item = doc.data();
+  if (!item || !validInboxId(doc.id) || item.id !== doc.id || item.ownerId !== owner ||
+      (key && (item.familyKey !== key || item.studentId !== state.profile?.studentId))) return null;
+  return {
+    ...item,
+    createdAt: item.createdAt.toDate().toISOString(),
+    resolvedAt: item.resolvedAt?.toDate().toISOString() ?? null,
+  };
+}
+function boardRows(snapshot) {
+  return snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }))
+    .filter((row) => row.ownerId && validInboxId(row.id));
+}
+function notifySharedCreation(kind, id, ownerId, token) {
+  void import('./push.js').then(({ queuePush }) => {
+    if (token === generation && ownerId === auth?.currentUser?.uid)
+      return queuePush({ firebase, cloud }, kind, id, ownerId);
+  }).catch(() => {});
+}
+
+// Publish only confirmed server snapshots. A cached query may have been filled by a
+// different account in this tab. Metadata events cover unchanged cache -> server reads.
+function watchFeeds(sources, receive, onError) {
+  const token = generation, listenerUid = state.user?.uid;
+  const stops = [];
+  let active = true;
+  const stop = () => {
+    active = false;
+    activeFeeds.delete(stop);
+    for (const cancel of stops) cancel();
+  };
+  const current = () => active && token === generation && listenerUid === auth?.currentUser?.uid;
+  const fail = (error) => {
+    if (!current()) return;
+    stop();
+    onError?.(Error(message(error)));
+  };
+  activeFeeds.add(stop);
+  try {
+    for (const [name, source] of Object.entries(sources)) {
+      stops.push(firebase.onSnapshot(source, { includeMetadataChanges: true }, (snapshot) => {
+        if (!current() || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+        receive(name, snapshot);
+      }, fail));
+    }
+  } catch (e) {
+    fail(e);
+  }
+  return stop;
+}
+function watchMessages(callback, onError) {
+  const context = notificationContext();
+  if (!context) return () => {};
+  const { ownerId, familyKey: key } = context;
+  const path = inbox(ownerId);
+  const feed = key ? firebase.query(path, firebase.where('familyKey', '==', key)) : path;
+  return watchFeeds({ feed }, (_, snapshot) => {
+    const rows = snapshot.docs.map((doc) => fromInbox(doc, ownerId, key))
+      .filter(Boolean).map(publicMessage)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    callback(rows);
+  }, onError);
+}
+function watchBoard(callback, onError) {
+  if (state.mode !== 'cloud' || !notificationContext()) return () => {};
+  const latest = {};
+  return watchFeeds({
+    posts: firebase.collection(cloud, 'academyNotices'),
+    books: firebase.collection(cloud, 'academyLibrary'),
+  }, (name, snapshot) => {
+    latest[name] = boardRows(snapshot);
+    if (latest.posts && latest.books) callback({ ...latest });
+  }, onError);
+}
+function withInboxSession(task) {
+  const token = generation;
+  return serialize(async () => {
+    assertSession(token);
+    const ctx = notificationContext();
+    if (!ctx) throw Error('로그인 후 이용해 주세요.');
+    try {
+      const result = await task(ctx, token);
+      assertSession(token);
+      return publicMessage(result);
+    } catch (e) {
+      throw Error(message(e));
+    }
+  });
+}
+function sendMessage(input) {
+  return withInboxSession(async ({ ownerId, familyKey: key }, token) => {
+    const isParent = Boolean(key);
+    if ((input.kind === 'alert') === isParent)
+      throw Error('이 계정에서 보낼 수 없는 요청입니다.');
+    const studentId = isParent ? state.profile.studentId : input.studentId;
+    if (isParent && input.studentId && input.studentId !== studentId)
+      throw Error('연결된 학생에게만 요청을 보낼 수 있습니다.');
+    const link = key || state.data.students.find((s) => s.id === studentId)?.parentKey;
+    if (!/^[a-f0-9]{64}$/.test(link)) throw Error('학생의 학부모 연결을 확인해 주세요.');
+    const item = buildMessage(input, { id: uid(), ownerId, familyKey: link, studentId });
+    if (isParent) checkBookRequest(state.profile.loans, item);
+    const ref = firebase.doc(inbox(ownerId), item.id);
+    await firebase.setDoc(ref, { ...item, createdAt: firebase.serverTimestamp() });
+    assertSession(token);
+    // Prefer the acknowledged timestamp without charging another read. The real-time
+    // feed also supplies the server timestamp if the local cache is unavailable.
+    const saved = await firebase.getDocFromCache(ref).catch(() => null);
+    assertSession(token);
+    return saved?.exists() && !saved.metadata.hasPendingWrites ? fromInbox(saved, ownerId, key) || item : item;
+  });
+}
+function resolveMessage(id, decision) {
+  return withInboxSession(async ({ ownerId, familyKey: key }, token) => {
+    if (key || !validInboxId(id)) throw Error('강사 계정에서 요청을 확인해 주세요.');
+    const ref = firebase.doc(inbox(ownerId), id), workspace = workspaceRef(ownerId);
+    const expectedRevision = revision;
+    const result = await firebase.runTransaction(cloud, async (tx) => {
+      const request = await tx.get(ref);
+      assertSession(token);
+      const item = fromInbox(request, ownerId);
+      if (!item) throw Error('요청을 찾을 수 없습니다.');
+      const snapshot = await tx.get(workspace);
+      assertSession(token);
+      if (!snapshot.exists() || snapshot.data().revision !== expectedRevision)
+        throw Error('다른 창에서 기록이 변경되었습니다. 새로고침한 뒤 다시 처리해 주세요.');
+      const previous = snapshot.data().data;
+      const student = previous.students.find((s) => s.id === item.studentId);
+      if (!student?.parentKey || student.parentKey !== item.familyKey)
+        throw Error('학부모 연결이 변경되어 이전 요청을 처리할 수 없습니다.');
+      const { data, message: updated } = resolveInbox(previous, item, decision);
+      const changed = data !== previous;
+      if (changed) {
+        for (const change of familyChanges(ownerId, previous, data))
+          tx.set(familyDoc(change.key), change.profile);
+        tx.set(workspace, {
+          version: 1, revision: expectedRevision + 1, updatedAt: firebase.serverTimestamp(), data,
+        });
+      }
+      tx.update(ref, { status: updated.status, reply: updated.reply, resolvedAt: firebase.serverTimestamp() });
+      return { changed, data, updated };
+    });
+    assertSession(token);
+    if (result.changed) {
+      revision = expectedRevision + 1;
+      set({ data: result.data, status: 'ready', error: '' });
+    }
+    return result.updated;
+  });
 }
 async function readCloud(user) {
   const token = ++generation;
@@ -378,6 +558,11 @@ function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 export const store = {
+  notificationContext,
+  watchMessages,
+  watchBoard,
+  sendMessage,
+  resolveMessage,
   get snapshot() {
     return { ...state, canWrite: loaded && ['ready', 'error'].includes(state.status), data: clone(state.data) };
   },
@@ -388,6 +573,7 @@ export const store = {
   },
   async init() {
     if (globalThis.location && new URLSearchParams(globalThis.location.search).get('preview') === '1') {
+      stopParent();
       generation++;
       loaded = true;
       demoFiles.clear();
@@ -455,16 +641,21 @@ export const store = {
       loginPending = false;
     }
   },
-  async logout() {
+  async logout(disconnect) {
     if (queued) throw Error('저장이 끝난 뒤 로그아웃해 주세요.');
     const user = auth?.currentUser;
     selectedLocal = false;
     sessionStorage.removeItem('munhae-sayu-local');
+    const cleanup = [];
+    if (disconnect) cleanup.push(disconnect());
+    // Clear the private view immediately, even on a disconnected device.
     signedOut();
     if (user?.isAnonymous) {
-      await firebase.deleteDoc(sessionDoc(user.uid)).catch(() => {});
-      await firebase.deleteUser(user).catch(() => {});
+      cleanup.push(firebase.deleteDoc(sessionDoc(user.uid)));
     }
+    if (cleanup.length) await finishCleanup(Promise.allSettled(cleanup));
+    if (user?.isAnonymous && auth.currentUser?.uid === user.uid)
+      await finishCleanup(firebase.deleteUser(user));
     if (user && auth.currentUser?.uid === user.uid) await firebase.signOut(auth);
   },
   async familyAttachment(id) {
@@ -481,6 +672,7 @@ export const store = {
   async useLocal() {
     if (!previewOnly) throw Error('본인 Google 계정으로 로그인해 주세요.');
     if (queued) throw new Error('저장이 끝난 뒤 사용 모드를 바꿔 주세요.');
+    stopParent();
     const token = ++generation;
     loaded = false;
     selectedLocal = true;
@@ -557,14 +749,12 @@ export const store = {
     try {
       const results = await firebase.getDocsFromServer(firebase.collection(cloud, collectionName));
       assertSession(token);
-      return results.docs
-        .map((doc) => ({ ...doc.data(), id: doc.id }))
-        .filter((row) => row.ownerId && /^[a-zA-Z0-9_-]{1,100}$/.test(row.id));
+      return boardRows(results);
     } catch (e) {
       throw Error(message(e));
     }
   },
-  async savePost(p) {
+  async savePost(p, { created = false } = {}) {
     const token = generation,
       ownerId = cloudOwner();
     if (p.ownerId && p.ownerId !== ownerId) throw Error('작성자만 수정할 수 있습니다.');
@@ -583,6 +773,7 @@ export const store = {
         createdAt,
       });
       assertSession(token);
+      if (created) notifySharedCreation('post', id, ownerId, token);
     } catch (e) {
       throw Error(message(e));
     }
@@ -621,6 +812,7 @@ export const store = {
     try {
       await batch.commit();
       assertSession(token);
+      notifySharedCreation('book', id, ownerId, token);
     } catch (e) {
       throw Error(message(e));
     }

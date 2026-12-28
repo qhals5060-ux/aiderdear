@@ -1,6 +1,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { choices, makeFeedback } from '../feedback-text.js';
+import { choices, makeFeedback, feedbackPreferences } from '../feedback-text.js';
+
+test('style and length are the only saved preferences, with a safe default of 400', () => {
+  assert.deepEqual(feedbackPreferences(), { style: 'warm', targetLength: 400 });
+  assert.deepEqual(feedbackPreferences({ style: 'unknown', targetLength: 'oops' }), feedbackPreferences());
+  assert.deepEqual(
+    feedbackPreferences({ style: 'concise', targetLength: '250', extra: 'never store', notice: 'private' }),
+    { style: 'concise', targetLength: 250 },
+  );
+});
+test('feedback styles and target lengths change the editable message, with notices counted', () => {
+  const input = {
+    format: 'message',
+    name: '김윤환',
+    course: '예비초6 논리반',
+    topic: '동물농장',
+    attitude: '차분·성실',
+    strengths: ['핵심 쟁점 파악', '질문·배우려는 열의'],
+    improvements: ['생각 더 깊이'],
+    encourage: true,
+    notices: { core: true, flare: true, other: '교재 준비' },
+  };
+  const styles = ['warm', 'formal', 'concise', 'detailed'];
+  assert.equal(new Set(styles.map((style) => makeFeedback({ ...input, style }))).size, 4);
+  assert.equal(makeFeedback(input), makeFeedback({ ...input, style: 'warm', targetLength: 400 }));
+  for (const style of styles)
+    for (const n of [250, 400, 600]) {
+      const value = makeFeedback({ ...input, style, targetLength: n });
+      assert.ok(Math.abs(n - value.length) < 45);
+      assert.ok(value.endsWith('\n\n[안내]\n- CORE 문제풀이\n- FLARE 고쳐쓰기\n- 교재 준비'));
+      assert.doesNotMatch(value, /undefined|null/);
+    }
+});
+test('notices are independently optional and drafting never truncates manual text', () => {
+  const long = '직접 작성한 문장을 유지합니다. '.repeat(30).trim();
+  const input = { format: 'message', extra: long, targetLength: 250 };
+  assert.ok(makeFeedback(input).includes(long));
+  assert.doesNotMatch(makeFeedback({ ...input, notices: { other: ' ' } }), /\[안내\]/);
+  assert.ok(makeFeedback({ ...input, notices: { core: true } }).endsWith('[안내]\n- CORE 문제풀이'));
+  assert.ok(makeFeedback({ ...input, notices: { flare: true } }).endsWith('[안내]\n- FLARE 고쳐쓰기'));
+  assert.ok(makeFeedback({ ...input, notices: { other: '기타 공지' } }).endsWith('[안내]\n- 기타 공지'));
+});
 
 test('choice labels match the supplied Korean checklist and remain grouped', () => {
   assert.deepEqual(choices.attitude, [

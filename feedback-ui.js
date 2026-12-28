@@ -1,4 +1,10 @@
-import { choices, makeFeedback } from './feedback-text.js';
+import {
+  choices,
+  makeFeedback,
+  feedbackPreferences,
+  feedbackStyles,
+  feedbackLengths,
+} from './feedback-text.js';
 
 const esc = (value) =>
   String(value ?? '').replace(
@@ -22,6 +28,7 @@ export function openFeedbackTool({
   initialStudentId = '',
   date = today(),
   teacherName = '',
+  preferenceKey = '',
   existing = () => undefined,
   save,
   toast = () => {},
@@ -37,21 +44,39 @@ export function openFeedbackTool({
     return;
   }
   const available = single ? courses.filter((c) => single.courseIds.includes(c.id)) : courses;
+  // Only the style and length are remembered. No student, class or free text is persisted.
+  const storageKey = preferenceKey ? `munsayu:feedback:v1:${preferenceKey}` : '';
+  let preferences = feedbackPreferences();
+  if (storageKey) {
+    try {
+      preferences = feedbackPreferences(JSON.parse(localStorage.getItem(storageKey)));
+    } catch {
+      /* Restricted storage or an invalid entry. Use the defaults for this dialog. */
+    }
+  }
+  const blankLesson = () => ({
+    topic: '',
+    lessonType: '기본',
+    summary: '',
+    core: false,
+    flare: false,
+    other: false,
+    notice: '',
+  });
   const common = {
     teacher: teacherName || '',
     branch: '',
     courseId: available.some((c) => c.id === initialCourseId) ? initialCourseId : available[0]?.id || '',
     date: date || today(),
-    topic: '',
-    lessonType: '기본',
-    summary: '',
+    ...preferences,
+    ...blankLesson(),
   };
   const drafts = new Map(),
     selections = new Map(),
     expanded = new Map(),
     lessons = new Map();
   const sessionKey = () => JSON.stringify([common.courseId, common.date]);
-  const lessonFields = ['topic', 'summary', 'lessonType'];
+  const lessonFields = Object.keys(blankLesson());
   const dialog = document.createElement('dialog'),
     id = `feedback-tool-${++serial}`;
   dialog.className = 'feedback-dialog';
@@ -105,7 +130,21 @@ export function openFeedbackTool({
   <label>지점 · 교실<input data-feedback-common="branch" maxlength="100" placeholder="분당"></label>
   <label class="feedback-type">수업 유형<select data-feedback-common="lessonType">${['기본', '통합 수업', '독해', '토론·발표', '글쓰기', '문법', '모의UN'].map((v) => `<option>${v}</option>`).join('')}</select></label>
   <label class="feedback-wide">주제 · 읽은 책<input data-feedback-common="topic" maxlength="200" placeholder="인물의 선택과 근거 찾기"></label>
-  <label class="feedback-full">공통 수업 내용<textarea data-feedback-common="summary" rows="1" maxlength="2000" placeholder="함께 읽거나 토론한 내용"></textarea></label></div></section>
+  <label class="feedback-summary">공통 수업 내용<textarea data-feedback-common="summary" rows="1" maxlength="2000" placeholder="함께 읽거나 토론한 내용"></textarea></label>
+  <label>문체<select data-feedback-common="style">${Object.entries(feedbackStyles)
+    .map(
+      ([value, label]) =>
+        `<option value="${value}" ${value === common.style ? 'selected' : ''}>${label}</option>`,
+    )
+    .join('')}</select></label>
+  <label>목표 분량<select data-feedback-common="targetLength">${feedbackLengths.map((n) => `<option value="${n}" ${n === common.targetLength ? 'selected' : ''}>약 ${n}자</option>`).join('')}</select></label>
+  <div class="feedback-full feedback-notices" role="group" aria-label="마지막 안내">
+  <strong>안내</strong>
+  <label><input type="checkbox" data-feedback-common="core">CORE 문제풀이</label>
+  <label><input type="checkbox" data-feedback-common="flare">FLARE 고쳐쓰기</label>
+  <label><input type="checkbox" data-feedback-common="other" aria-controls="${id}-notice" aria-expanded="false">기타</label>
+  <input id="${id}-notice" data-feedback-common="notice" aria-label="기타 안내" maxlength="300" placeholder="추가로 안내할 내용" hidden>
+  </div></div></section>
   <section class="feedback-roster" ${single || roster().length <= 1 ? 'hidden' : ''}><div class="feedback-section-title"><h3>학생 <span data-feedback-roster-count></span></h3>${button('선택 해제', 'select-all')}</div><div class="feedback-student-picker" data-feedback-picker></div></section>
   <div class="feedback-cards" data-feedback-cards></div></div>
   <footer class="feedback-footer"><span data-feedback-drafts role="status">‘전달 완료’ 후 학부모에게 보입니다.</span>${button('닫기', 'close')}</footer>`;
@@ -173,7 +212,8 @@ export function openFeedbackTool({
     const d = getDraft(sid),
       preview = card.querySelector('[data-feedback-preview]');
     if (preview.value !== d.text) preview.value = d.text;
-    card.querySelector('[data-feedback-length]').textContent = `${d.text.length.toLocaleString('ko-KR')}자`;
+    card.querySelector('[data-feedback-length]').textContent =
+      `${Array.from(d.text).length.toLocaleString('ko-KR')}자 · 목표 ${common.targetLength}자`;
     const state = card.querySelector('[data-feedback-state]');
     state.textContent = d.busy ? '저장 중' : dirty(d) ? '작성 중' : d.baseline ? '저장된 글' : '새 피드백';
     state.classList.toggle('is-dirty', dirty(d));
@@ -223,6 +263,9 @@ export function openFeedbackTool({
     try {
       d.text = makeFeedback({
         format: 'message',
+        style: common.style,
+        targetLength: common.targetLength,
+        notices: { core: common.core, flare: common.flare, other: common.other ? common.notice : '' },
         name: s.name,
         teacher: common.teacher,
         branch: common.branch,
@@ -252,9 +295,18 @@ export function openFeedbackTool({
     d.confirm = '';
     generate(sid);
   }
+  function syncCommon(field) {
+    const input = dialog.querySelector(`[data-feedback-common="${field}"]`);
+    if (input.type === 'checkbox') input.checked = common[field];
+    else input.value = common[field];
+    if (field === 'other') {
+      input.setAttribute('aria-expanded', String(common.other));
+      dialog.querySelector('[data-feedback-common="notice"]').hidden = !common.other;
+    }
+  }
   function commonChanged(field, value) {
     if ([...drafts.values()].some((d) => d.busy)) {
-      dialog.querySelector(`[data-feedback-common="${field}"]`).value = common[field];
+      syncCommon(field);
       toast('저장이 끝난 뒤 공통 수업 정보를 변경해 주세요.', true);
       return;
     }
@@ -266,17 +318,37 @@ export function openFeedbackTool({
       }
       lessons.set(sessionKey(), Object.fromEntries(lessonFields.map((key) => [key, common[key]])));
       common[field] = value;
-      const session = lessons.get(sessionKey()) || { topic: '', lessonType: '기본', summary: '' };
+      const session = lessons.get(sessionKey()) || blankLesson();
       for (const key of lessonFields) {
         common[key] = session[key];
-        dialog.querySelector(`[data-feedback-common="${key}"]`).value = common[key];
+        syncCommon(key);
       }
       renderPicker();
       renderCards();
       return;
     }
     common[field] = value;
-    for (const s of currentStudents()) generate(s.id);
+    if (field === 'other') {
+      syncCommon('other');
+      if (value) dialog.querySelector('[data-feedback-common="notice"]').focus();
+    }
+    const preference = field === 'style' || field === 'targetLength';
+    if (preference) {
+      const next = feedbackPreferences(common);
+      Object.assign(common, next);
+      if (storageKey) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch {
+          /* Still usable for the current session. */
+        }
+      }
+    }
+    for (const s of currentStudents()) {
+      const d = getDraft(s.id);
+      if (!d.text && (preference || (field === 'other' && !common.notice.trim()))) refreshCard(s.id);
+      else generate(s.id);
+    }
   }
   async function saveOne(sid, confirmed = false) {
     const d = getDraft(sid);
@@ -341,7 +413,7 @@ export function openFeedbackTool({
   }
   dialog.addEventListener('input', (event) => {
     const el = event.target;
-    if (el.dataset.feedbackCommon && el.tagName !== 'SELECT' && el.type !== 'date') {
+    if (el.dataset.feedbackCommon && el.tagName !== 'SELECT' && el.type !== 'date' && el.type !== 'checkbox') {
       commonChanged(el.dataset.feedbackCommon, el.value);
       return;
     }
@@ -362,6 +434,7 @@ export function openFeedbackTool({
     const el = event.target;
     if (el.dataset.feedbackCommon) {
       if (el.tagName === 'SELECT' || el.type === 'date') commonChanged(el.dataset.feedbackCommon, el.value);
+      if (el.type === 'checkbox') commonChanged(el.dataset.feedbackCommon, el.checked);
       return;
     }
     if (el.dataset.feedbackStudent) {

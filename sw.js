@@ -35,3 +35,44 @@ self.addEventListener('fetch', (event) => {
     return;
   event.respondWith(fetch(event.request).catch(() => caches.match('/offline.html')));
 });
+
+self.addEventListener('push', (event) => {
+  const types = {
+    alert: '새 수업 알림이 도착했습니다.',
+    request: '학부모 요청이 도착했습니다.',
+    result: '신청 처리 결과를 확인하세요.',
+    post: '공지사항에 새 글이 올라왔습니다.',
+    book: '새 학원 교재가 등록되었습니다.',
+  };
+  let message = {};
+  try {
+    message = event.data.json();
+  } catch {}
+  const body = Object.hasOwn(types, message?.kind) ? types[message.kind] : '새 알림이 있습니다.';
+  event.waitUntil(
+    self.registration.showNotification('문해와 사유', {
+      body,
+      icon: '/app-192.png',
+      tag: message?.id || 'munsayu',
+      data: { url: '/#inbox' },
+    }),
+  );
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const tab = open.find((t) => {
+        const u = new URL(t.url);
+        return u.origin === self.location.origin && u.pathname === '/' && !u.searchParams.has('preview');
+      });
+      if (tab) {
+        await tab.focus();
+        tab.postMessage({ type: 'open-inbox' });
+        return;
+      }
+      await self.clients.openWindow('/#inbox');
+    })(),
+  );
+});

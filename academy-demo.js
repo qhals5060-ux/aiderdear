@@ -14,10 +14,25 @@ export function demoData(now = new Date()) {
     id: 'sample-student',
     name: '김윤환',
     grade: '예비초6',
-    parentName: '',
+    parentName: '유시내',
     parentPhone: '',
     notes: '',
     courseIds: [course.id],
+  });
+  const then = new Date(now);
+  then.setDate(then.getDate() - 14);
+  course.startDate = [
+    then.getFullYear(),
+    String(then.getMonth() + 1).padStart(2, '0'),
+    String(then.getDate()).padStart(2, '0'),
+  ].join('-');
+  data.loans.push({
+    id: 'sample-loan',
+    studentId: 'sample-student',
+    title: '별을 헤아리며',
+    borrowedAt: course.startDate,
+    dueAt: day,
+    returnedAt: '',
   });
   data.records.push({
     id: 'sample-record',

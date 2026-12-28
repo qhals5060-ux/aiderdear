@@ -129,6 +129,50 @@
 .feedback-dialog .feedback-full {
   grid-column: 1/-1;
 }
+.feedback-dialog .feedback-summary {
+  grid-column: span 2;
+}
+.feedback-dialog .feedback-summary textarea {
+  min-height: 40px;
+  padding-block: 8px;
+}
+.feedback-dialog .feedback-notices {
+  display: flex;
+  align-items: center;
+  gap: 8px 15px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #405370;
+  border-top: 1px solid #e0e7f2;
+  padding-top: 8px;
+}
+.feedback-dialog .feedback-notices label {
+  cursor: pointer;
+  flex-direction: row;
+  align-items: center;
+  min-height: 30px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.feedback-dialog .feedback-notices input[data-feedback-common='notice'] {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .feedback-dialog .feedback-notices {
+    gap: 4px 12px;
+  }
+  .feedback-dialog .feedback-notices strong {
+    width: 100%;
+  }
+  .feedback-dialog .feedback-notices label {
+    gap: 5px;
+    min-height: 32px;
+  }
+  .feedback-dialog .feedback-notices input[data-feedback-common='notice'] {
+    flex-basis: 100%;
+  }
+}
 .feedback-dialog .feedback-roster {
   margin-top: 12px;
 }

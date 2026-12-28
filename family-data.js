@@ -59,6 +59,7 @@ export function familyProjection(ownerId, s, data) {
         r.score,
     );
   const loans = data.loans.filter(own).map((l) => ({
+    id: l.id,
     title: l.title,
     borrowedAt: l.borrowedAt,
     dueAt: l.dueAt || '',

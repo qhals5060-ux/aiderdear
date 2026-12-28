@@ -62,8 +62,11 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
     loading = false,
     error = '',
     installAction = '',
+    bell = '',
+    tools = '',
+    preview = false,
   } = {}) {
-    const top = `<header class="family-header"><div class="family-header-brand">${logo()}</div><div class="family-header-actions">${installAction ? `<div class="family-install">${installAction}</div>` : ''}${action('로그아웃', 'logout', 'quiet')}</div></header>`;
+    const top = `<header class="family-header"><div class="family-header-brand">${logo()}</div><div class="family-header-actions">${bell}${installAction && !preview ? `<div class="family-install">${installAction}</div>` : ''}${preview ? '<button type="button" data-inbox="switch" class="btn small secondary">강사 화면</button>' : action('로그아웃', 'logout', 'quiet')}</div></header>`;
     if (!profile)
       return `<div class="family-portal">${top}${message(loading, error)}${!loading && !error ? blank('연결된 학생 정보를 확인할 수 없습니다.') : ''}</div>`;
 
@@ -128,7 +131,7 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
         '도서 대여',
         list.length,
         list.length
-          ? `<div class="family-loans">${list.map((loan) => `<article class="family-loan"><div class="family-loan-heading"><strong>${esc(loan.title)}</strong><span class="family-badge${loan.returnedAt ? ' family-badge-returned' : ''}">${loan.returnedAt ? '반납 완료' : '대여 중'}</span></div><div class="family-loan-dates"><span>대여 ${date(loan.borrowedAt)}</span>${loan.returnedAt ? `<span>반납 ${date(loan.returnedAt)}</span>` : loan.dueAt ? `<span>반납 예정 ${date(loan.dueAt)}</span>` : ''}</div></article>`).join('')}</div>`
+          ? `<div class="family-loans">${list.map((loan) => `<article class="family-loan"><div class="family-loan-heading"><strong>${esc(loan.title)}</strong><span class="family-badge${loan.returnedAt ? ' family-badge-returned' : ''}">${loan.returnedAt ? '반납 완료' : '대여 중'}</span></div>${!loan.returnedAt && loan.id && tools ? `<button type="button" class="btn small secondary" data-inbox="return" data-id="${esc(loan.id)}">반납 신청</button>` : ''}<div class="family-loan-dates"><span>대여 ${date(loan.borrowedAt)}</span>${loan.returnedAt ? `<span>반납 ${date(loan.returnedAt)}</span>` : loan.dueAt ? `<span>반납 예정 ${date(loan.dueAt)}</span>` : ''}</div></article>`).join('')}</div>`
           : blank('도서 대여 기록이 없습니다.'),
       );
     } else if (activeTab === 'library') {
@@ -136,7 +139,9 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
       content = panel(
         '학원 교재',
         list.length,
-        list.length ? fileList(list, 'book-download', true) : blank('등록된 교재가 없습니다.'),
+        list.length
+          ? fileList(list, 'book-download', true)
+          : blank(preview ? '교재는 로그인 후 내려받을 수 있습니다.' : '등록된 교재가 없습니다.'),
       );
     } else {
       content = panel(
@@ -163,7 +168,7 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
           : blank('학습 기록이 없습니다.'),
       );
     }
-    return `<div class="family-portal">${top}${child}${navigation}${message(loading, error)}<div id="family-content" class="family-content" role="tabpanel" aria-label="${tabs[activeTab]}">${content}</div></div>`;
+    return `<div class="family-portal">${top}${child}${tools}${navigation}${message(loading, error)}<div id="family-content" class="family-content" role="tabpanel" aria-label="${tabs[activeTab]}">${content}</div></div>`;
   }
 
   function panel(title, length, content) {
