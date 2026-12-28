@@ -1,4 +1,5 @@
 import { attachmentDate, feedbackItems, validDate } from './academy-domain.js';
+import { sharedAssessment } from './assessments.js';
 
 export function lessonForStaff(data, user, message, input) {
   const { id, ownerId, studentId, kind, week, lessonDate } = message;
@@ -10,12 +11,14 @@ export function lessonForStaff(data, user, message, input) {
   const row = data.records.find((r) => r.studentId === studentId && r.courseId === course.id && r.date === lessonDate);
   const records = [];
   if (row) {
+    const assessment = sharedAssessment(row.assessment);
     const feedback = feedbackItems([row]).filter((m) => m.feedbackSent).map((m) => m.feedback).join('\n\n');
     if (feedback.length > 50000) throw Error('한 수업의 전달 완료 피드백이 너무 깁니다.');
     records.push({
       courseId: course.id, date: lessonDate,
       attendance: row.attendance || 'unmarked', homework: row.homework || 'unmarked',
       exam: row.exam || 'unmarked', examScore: String(row.examScore ?? ''), feedback,
+      ...(assessment ? { assessment } : {}),
     });
   }
   const files = [...new Set(input.fileIds || [])];

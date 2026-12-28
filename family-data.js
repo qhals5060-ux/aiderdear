@@ -1,3 +1,5 @@
+import { sharedAssessment } from './assessments.js';
+
 // Guardian-facing data is a separate, explicit projection. Never copy the workspace.
 export function normalizeMobile(raw) {
   return String(raw || '')
@@ -37,6 +39,7 @@ export function familyProjection(ownerId, s, data) {
           ...(m.feedbackSentDate ? { feedbackSentDate: m.feedbackSentDate } : {}),
         }));
       const score = String(r.examScore ?? '').trim();
+      const assessment = sharedAssessment(r.assessment);
       return {
         date: r.date,
         courseId: r.courseId,
@@ -46,6 +49,7 @@ export function familyProjection(ownerId, s, data) {
         feedback: r.feedbackSent ? r.feedback || '' : '',
         ...(r.feedbackSent && r.feedbackSentDate ? { feedbackSentDate: r.feedbackSentDate } : {}),
         ...(priorFeedback.length ? { priorFeedback } : {}),
+        ...(assessment ? { assessment } : {}),
         score: /^\d{1,3}(?:\.\d{1,2})?(?:\s*\/\s*\d{1,3})?$/.test(score) ? score : '',
       };
     })
@@ -56,6 +60,7 @@ export function familyProjection(ownerId, s, data) {
         r.exam !== 'unmarked' ||
         r.feedback ||
         r.priorFeedback?.length ||
+        r.assessment ||
         r.score,
     );
   const loans = data.loans.filter(own).map((l) => ({

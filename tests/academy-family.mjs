@@ -119,7 +119,7 @@ test('roles show only the chosen login and the phone form has two required crede
 test('family portal has no private routes or edit controls and displays only delivered text', () => {
   const data = setup(),
     profile = familyProjection('teacher', data.students[0], data);
-  for (const tab of ['records', 'feedback', 'loans', 'attachments', 'library']) {
+  for (const tab of ['records', 'feedback', 'report', 'loans', 'attachments', 'library']) {
     const html = ui.portal({ profile, tab });
     assert.doesNotMatch(html, /#students|#courses|data-action="post-|file-input|book-delete|옆 반|초안|기밀/);
     if (tab === 'feedback') assert.match(html, /전달한 내용/);
@@ -127,6 +127,25 @@ test('family portal has no private routes or edit controls and displays only del
     if (tab === 'records') assert.match(html, /95 \/ 100/);
   }
   assert.doesNotMatch(ui.invite(data.students[0]), /a{64}/);
+});
+
+test('family reports only display shared scores of the connected child, including a real zero', () => {
+  const d = setup();
+  d.records[0].assessment = { shared: true, vocabulary: { correct: 0, total: 17 }, writing: [1, 2, 3, 4, 5] };
+  d.records[1].assessment = { shared: false, vocabulary: { correct: 803, total: 940 } };
+  d.records[3].assessment = { shared: true, vocabulary: { correct: 702, total: 830 } };
+  const profile = familyProjection('teacher', d.students[0], d);
+  const daily = ui.portal({ profile });
+  assert.match(daily, /어휘 정답률.*0%.*0\/17.*주제 이해.*1점.*맞춤법.*5점/s);
+  assert.equal(daily.match(/class="lesson-scores"/g).length, 1);
+  const report = ui.portal({ profile, tab: 'report' });
+  assert.match(report, /data-id="report" role="tab" aria-selected="true"/);
+  assert.match(report, /주제 이해/);
+  assert.doesNotMatch(report, /점수 메모|전달한 내용|옆 반|2반|비공개|초안/);
+  const oldData = setup();
+  const oldProfile = familyProjection('teacher', oldData.students[0], oldData);
+  const empty = ui.portal({ profile: oldProfile, tab: 'report' });
+  assert.equal(ui.portal({ profile: { ...oldProfile, records: d.records.slice(1, 2) }, tab: 'report' }), empty);
 });
 
 test('two sent messages from one lesson reach the family without a second attendance row or private fields', () => {

@@ -435,7 +435,7 @@ export function inboxUI({ get, store, esc, render, toast, boardUpdate, openStude
     const f = form(
       title,
       who +
-        (sampleAlert ? '<p class="alert-hint">예시 학생입니다. 학부모와 실무자에게 실제로 전달되지 않습니다.</p>' : alert ? `<p class="alert-hint">알림 전송 시 이 수업의 출결·과제·시험과 전달 완료한 피드백이 실무자에게 공유됩니다.</p><div data-alert-files>${fileChoices(el.dataset.date)}</div>` : '') +
+        (sampleAlert ? '<p class="alert-hint">예시 학생입니다. 학부모와 실무자에게 실제로 전달되지 않습니다.</p>' : alert ? `<p class="alert-hint">알림 전송 시 이 수업의 출결·과제·시험, 공개한 평가와 전달 완료한 피드백이 실무자에게 공유됩니다.</p><div data-alert-files>${fileChoices(el.dataset.date)}</div>` : '') +
         book +
         (book
           ? `<label>방문 예정일<input type="date" name="body" min="${koreaDate()}" required></label>`

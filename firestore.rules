@@ -280,8 +280,28 @@ service cloud.firestore {
         return c is map && c.keys().hasOnly(['id','title']) && rowId(c.id)
           && c.title is string && c.title.size() > 0 && c.title.size() <= 100;
       }
+      function validVocabulary(v) {
+        return v is map && v.keys().hasOnly(['correct','total'])
+          && v.total is int && v.total >= 1 && v.total <= 9999
+          && v.correct is int && v.correct >= 0 && v.correct <= v.total;
+      }
+      function validWritingScore(n) {
+        return n is int && n >= 1 && n <= 5;
+      }
+      function validWriting(w) {
+        return w is list && w.size() == 5
+          && validWritingScore(w[0]) && validWritingScore(w[1]) && validWritingScore(w[2])
+          && validWritingScore(w[3]) && validWritingScore(w[4]);
+      }
+      function validAssessment(a) {
+        return a is map && a.keys().hasOnly(['shared','vocabulary','writing'])
+          && a.shared == true && a.keys().hasAny(['vocabulary','writing'])
+          && (!('vocabulary' in a) || validVocabulary(a.vocabulary))
+          && (!('writing' in a) || validWriting(a.writing));
+      }
       function validRecord(r,p) {
-        return r is map && r.keys().hasOnly(['courseId','date','attendance','homework','exam','examScore','feedback'])
+        return r is map && r.keys().hasOnly(['courseId','date','attendance','homework','exam','examScore','feedback','assessment'])
+          && (!('assessment' in r) || validAssessment(r.assessment))
           && r.courseId == p.courses[0].id && r.date == p.lessonDate && r.date != ''
           && r.attendance in ['unmarked','present','absent','late','excused']
           && r.homework in ['unmarked','done','missing'] && r.exam in ['unmarked','done','missing']
@@ -377,6 +397,48 @@ service cloud.firestore {
           && request.resource.data.data is bytes && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 393216
           && existsAfter(/databases/$(database)/documents/academyOwners/$(uid)/files/$(fileId));
         allow delete: if owner(uid);
+      }
+    }
+    // Teacher-only cabinet. No student, family or staff grants apply here.
+    match /academyOwners/{uid}/vault/main {
+      function validVaultFile(id, f) {
+        return f is map && f.keys().hasOnly(['id','name','size','createdAt']) && f.id == id
+          && f.name is string && f.name.size() > 0 && f.name.size() <= 255
+          && f.size is int && f.size > 0 && f.size <= 5242880
+          && f.createdAt is string && f.createdAt.size() <= 40;
+      }
+      function validVaultChange(next, files, previousBytes) {
+        let id = next.changed;
+        return next.keys().hasOnly(['changed','updatedAt','files','bytes'])
+          && next.updatedAt == request.time && id is string && id.matches('^[0-9a-f-]{36}$')
+          && next.files is map && next.files.size() <= 500
+          && next.files.diff(files).affectedKeys().hasOnly([id])
+          && next.bytes is int && next.bytes >= 0 && next.bytes <= 83886080
+          && ((!(id in files) && id in next.files && validVaultFile(id, next.files[id])
+                 && next.bytes == previousBytes + next.files[id].size)
+              || (id in files && !(id in next.files) && next.bytes == previousBytes - files[id].size));
+      }
+      allow get: if owner(uid);
+      allow create: if owner(uid) && validVaultChange(request.resource.data, {}, 0);
+      allow update: if owner(uid) && validVaultChange(request.resource.data, resource.data.files, resource.data.bytes);
+      allow list, delete: if false;
+
+      match /files/{id}/chunks/{part} {
+        function validChunk(n, size, p) {
+          let remaining = size - n * 393216;
+          return remaining > 0 && p.keys().hasOnly(['data']) && p.data is bytes
+            && p.data.size() == (remaining > 393216 ? 393216 : remaining);
+        }
+        function changedIndex(adding) {
+          let index = getAfter(/databases/$(database)/documents/academyOwners/$(uid)/vault/main).data;
+          return index.updatedAt == request.time && index.changed == id && part.matches('^([0-9]|1[0-3])$')
+            && (adding ? id in index.files && validChunk(int(part), index.files[id].size, request.resource.data)
+                       : !(id in index.files));
+        }
+        allow get: if owner(uid);
+        allow create: if owner(uid) && changedIndex(true);
+        allow delete: if owner(uid) && changedIndex(false);
+        allow list, update: if false;
       }
     }
     // Shared posts never reference private student or class documents.

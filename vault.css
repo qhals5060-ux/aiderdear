@@ -1,0 +1,101 @@
+.vault {
+  overflow: hidden;
+}
+.vault-tools,
+.vault-usage,
+.vault-controls,
+.vault-name,
+.vault-meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.vault-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 14px 18px 7px;
+}
+.vault-usage {
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.vault-usage strong {
+  font-size: 14px;
+  color: var(--navy);
+}
+.vault-usage progress {
+  width: clamp(60px, 12vw, 130px);
+  height: 7px;
+  border: 0;
+  appearance: none;
+  border-radius: 8px;
+  background: var(--sky);
+  overflow: hidden;
+  accent-color: var(--blue);
+}
+.vault-usage progress::-webkit-progress-bar {background:var(--sky)}
+.vault-usage progress::-webkit-progress-value {background:var(--blue)}
+.vault-usage progress::-moz-progress-bar {background:var(--blue)}
+.vault-tools input {
+  width: 230px;
+  font-size: 13px;
+  min-height: 34px;
+}
+.vault-help,
+.vault-status {
+  padding: 0 18px 13px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.vault-status[role='alert'] {color:var(--red)}
+.vault-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vault-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px auto;
+  align-items: center;
+  padding: 12px 18px;
+  gap: 18px;
+  border-top: 1px solid var(--rule);
+}
+.vault-list li:hover {background:#f9fbff}
+.vault-name strong {
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.vault-name svg {color:var(--blue)}
+.vault-meta {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+.vault .vault-controls {gap:6px}
+@media (max-width:720px) {
+  .vault-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 5px;
+    column-gap: 9px;
+    padding: 11px 12px;
+  }
+  .vault-name {grid-column:1/-1;gap:6px}
+  .vault-name svg {width:17px}
+  .vault-meta {justify-content:flex-start;flex-wrap:wrap;gap:2px 10px}
+  .vault-tools {padding:13px 12px 8px;gap:12px}
+  .vault-help,.vault-status {padding-inline:12px}
+  .vault-tools .vault-controls {width:100%}
+  .vault-tools input {width:auto;flex:1 1 0}
+  .vault .btn.small {min-height:34px;padding-inline:9px}
+  .vault .vault-controls {gap:4px}
+}
+@media (max-width:370px) {
+  .vault-list li {column-gap:4px}
+  .vault .btn.small {padding-inline:6px}
+}

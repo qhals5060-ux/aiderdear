@@ -1,4 +1,9 @@
 import { makeStaff } from './staff.js';
+import { makePlannerNotes } from './planner-notes.js';
+import { makeVault } from './vault.js';
+import { handleReportEvent } from './report.js';
+import { openAssessment } from './report-editor.js';
+import { validateAssessment } from './assessments.js';
 import { makeCatalog } from './catalog.js';
 import { makeLessonView } from './lesson-view.js';
 import { catalogSnapshot, outstanding, replaceBooks } from './shared-data.js';
@@ -44,6 +49,7 @@ const icon = (name) =>
       calendar:
         '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-12 4h.01m5 0h.01"/>',
       book: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/>',
+      folder: '<path d="M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 3h18"/>',
       users:
         '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
       notice: '<path d="m3 10 16-6v16L3 14v-4Zm4 6 2 6h4l-3-7M19 9l3-1m-3 8 3 1"/>',
@@ -158,6 +164,7 @@ const pages = {
   students: '학생 관리',
   notices: '공지사항',
   library: '도서관',
+  vault: '파일 보관함',
   work: '업무',
   settings: '설정',
 };
@@ -278,6 +285,9 @@ let shelf = null, stopShelf, shelfKey = '', shelfError = '';
 const schoolUI = { get:data, mode:()=>snapshot.mode, esc, icon, header, empty, openDialog,
   confirmDelete, toast, dateKey, prettyDate, render };
 const office = makeStaff({ ...schoolUI, save:persist, sendTeacherContact:store.sendTeacherContact });
+const plannerNotes = makePlannerNotes({ ...schoolUI, data, btn, change, remove });
+const vault = makeVault({ ...schoolUI, btn, store });
+for (const type of ['click', 'keydown', 'change']) document.addEventListener(type, handleReportEvent);
 const lessonView = makeLessonView({ ...schoolUI, watch:store.watchLessons, download:store.downloadLessonFile });
 const catalog = makeCatalog({
   ...schoolUI, books:()=>shelf?.books || [],
@@ -330,7 +340,7 @@ let familyTab = 'records',
   loginError = '';
 let useParentCode = false;
 function selectFamilyTab(id) {
-  if (!mail.isParent() || !['records','loans','feedback','attachments'].includes(id)) return;
+  if (!mail.isParent() || !['records','loans','feedback','attachments','report'].includes(id)) return;
   steadyPanel();
   familyTab = id;
   render();
@@ -448,7 +458,7 @@ function routeFromHash() {
   route = Object.hasOwn(pages, page) ? page : 'schedule';
   chosenCourse = route === 'courses' ? id || '' : route === 'students' ? cid || '' : '';
   chosenStudent = route === 'students' ? id || '' : '';
-  studentTab = tab === 'attachments' ? 'feedback' : ['feedback', 'loans'].includes(tab) ? tab : 'learning';
+  studentTab = tab === 'attachments' ? 'feedback' : ['feedback', 'loans', 'report'].includes(tab) ? tab : 'learning';
   if (chosenStudent) setStudentDay(tab, day);
   if (previous !== route) resetFloor();
   else if (['courses','notices'].includes(route)) steadyPanel();
@@ -464,8 +474,9 @@ function routeFromHash() {
 }
 window.addEventListener('hashchange', routeFromHash);
 function render() {
-  if ((isStaff() && route === 'courses') || (!isStaff() && snapshot.mode !== 'none' && route === 'work')) route = 'schedule';
+  if ((isStaff() && ['courses','vault'].includes(route)) || (!isStaff() && snapshot.mode !== 'none' && route === 'work')) route = 'schedule';
   const staff = isStaff();
+  $('nav [data-route="vault"]').hidden = staff;
   $('nav [data-route="courses"]').hidden = staff;
   $('nav [data-route="work"]').hidden = !staff;
 
@@ -517,6 +528,7 @@ function render() {
     library: () => shelfError ? header('도서관') + empty(shelfError) :
       shelf ? catalog.page() : header('도서관') + empty('도서 목록을 불러오는 중입니다.'),
     courses: renderCourses,
+    vault: () => vault.page(),
     students: staff ? () => office.page('students') : () =>
       records.students({
         split: true,
@@ -555,6 +567,7 @@ function render() {
     (snapshot.error ? `<div class="callout error" role="alert">${esc(snapshot.error)}</div>` : '') +
     (demo ? mail.strip() : '') +
     views[route]();
+  if (route === 'vault' && ['cloud','demo'].includes(snapshot.mode) && snapshot.status === 'ready') vault.enter();
   const rosterScroll = $('.student-roster .table-scroll');
   if (rosterScroll) {
     rosterScroll.scrollTop = rosterTop;
@@ -581,7 +594,7 @@ function scheduledFor(d) {
         courseId: c.id,
         recurring: true,
       })),
-    ...data().events.filter((e) => e.date === d),
+    ...data().events.filter((e) => e.date === d && !['todo','memo'].includes(e.kind)),
   ].sort((a, b) => (a.start || '99').localeCompare(b.start || '99'));
 }
 const subjects = ['logic', 'book', 'atom', 'pen', 'globe'];
@@ -625,7 +638,7 @@ function renderSchedule() {
        const items = scheduledFor(d),
          day = parseDate(d);
        return `<button class="day ${day.getMonth() !== m ? 'outside' : ''} ${today === d ? 'today' : ''}" data-action="date-select" data-id="${d}" aria-pressed="${d === selectedDate}" aria-label="${prettyDate(d)}, 일정 ${items.length}건">
-     <span class="date-num">${day.getDate()}</span><span class="chips">${items
+     <span class="date-num">${day.getDate()}</span>${plannerNotes.mark(d)}<span class="chips">${items
        .slice(0, 2)
        .map((e) => `<span class="chip" style="--ink:${courseColor(e.courseId)}">${esc(e.title)}</span>`)
        .join('')}${items.length > 2 ? `<small>+${items.length - 2}</small>` : ''}</span></button>`;
@@ -637,6 +650,7 @@ function renderSchedule() {
     `<div class="planner">${calendar}<aside class="agenda">
    <section class="panel"><div class="panel-header"><h2>${prettyDate(selectedDate)}</h2>${btn(icon('plus'), 'event-new', 'ghost', `data-id="${selectedDate}" aria-label="선택일 일정 추가"`)}</div>
      ${agenda.length ? agenda.map(agendaRow).join('') : empty('등록된 일정이 없습니다.')}</section>
+    ${plannerNotes.view(selectedDate)}
    <section class="panel"><div class="panel-header"><h2>강좌 시간표</h2><a href="#courses" class="text-link" aria-label="강좌 보기">${icon('arrow')}</a></div><div class="timetable">
    ${data()
      .courses.map(
@@ -651,8 +665,8 @@ function monthlyList(dates, m) {
   const groups = dates
     .filter((d) => parseDate(d).getMonth() === m)
     .map((d) => ({ d, items: scheduledFor(d) }))
-    .filter((group) => group.items.length);
-  return `<section class="panel month-list" aria-label="월간 목록">${groups.length ? groups.map(({ d, items }) => `<div class="list-day"><button data-action="date-select" data-id="${d}" aria-pressed="${selectedDate === d}">${prettyDate(d)}</button><div>${items.map(agendaRow).join('')}</div></div>`).join('') : empty('이번 달 일정이 없습니다.')}</section>`;
+    .filter((group) => group.items.length || plannerNotes.mark(group.d));
+  return `<section class="panel month-list" aria-label="월간 목록">${groups.length ? groups.map(({ d, items }) => `<div class="list-day"><button data-action="date-select" data-id="${d}" aria-pressed="${selectedDate === d}">${prettyDate(d)}${plannerNotes.mark(d)}</button><div>${items.map(agendaRow).join('')}</div></div>`).join('') : empty('이번 달 일정이 없습니다.')}</section>`;
 }
 function agendaRow(e) {
   const content = `<span class="event-time">${e.start ? esc(e.start) + (e.end ? '–' + esc(e.end) : '') : '종일'}</span><span class="event-name">${esc(e.title)}${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</span>${icon(e.recurring ? 'next' : 'edit')}`;
@@ -1002,12 +1016,15 @@ async function composeFeedback(studentId = '', courseId = '') {
     preferenceKey: snapshot.mode === 'cloud' ? snapshot.user?.uid : '',
     teacherName: snapshot.user?.name === '강사' ? '' : snapshot.user?.name || '',
     existing: (sid, cid, date) => recordFor(sid, cid, date),
-    save: async ({ studentId, courseId, date, feedback }) => {
+    save: async ({ studentId, courseId, date, feedback, vocabulary }) => {
       if (!writable() || account !== accountKey(snapshot) || !student(studentId)?.courseIds.includes(courseId))
         throw Error('계정 또는 수강 정보가 변경되었습니다. 다시 열어 주세요.');
       const original = recordFor(studentId, courseId, date);
       if (!feedback?.trim()) throw Error('피드백을 입력해 주세요.');
-      if (original?.feedback === feedback.trim()) return;
+      const textChanged = original?.feedback !== feedback.trim();
+      const quiz = original?.assessment?.vocabulary;
+      const resultChanged = vocabulary && (quiz?.correct !== vocabulary.correct || quiz?.total !== vocabulary.total);
+      if (!textChanged && !resultChanged) return;
       const base = original || {
         id: uid(),
         studentId,
@@ -1018,9 +1035,13 @@ async function composeFeedback(studentId = '', courseId = '') {
         exam: 'unmarked',
         examScore: '',
       };
-      const next = { ...base, feedback: feedback.trim(), feedbackSent: false };
-      delete next.feedbackChatDate;
-      delete next.feedbackSentDate;
+      const next = { ...base };
+      if (textChanged) {
+        Object.assign(next,{feedback:feedback.trim(),feedbackSent:false});
+        delete next.feedbackChatDate;
+        delete next.feedbackSentDate;
+      }
+      if (resultChanged) next.assessment = validateAssessment({ ...base.assessment, vocabulary, shared:false });
       await change('records', next);
       if (route === 'students' && chosenStudent === studentId) selectLesson(date, courseId);
     },
@@ -1212,6 +1233,34 @@ function confirmDelete(title, action) {
     '삭제하기',
   );
 }
+function editAssessment(cid, day) {
+  const s = student(chosenStudent), account = accountKey(snapshot);
+  if (!s || isStaff() || mail.isParent()) return;
+  openAssessment({
+    s, courses:s.courseIds.map(course).filter(Boolean), cid:cid || chosenCourse,
+    date:day || recordDate, esc, openDialog,
+    find:(id,d)=>recordFor(s.id,id,d)?.assessment,
+    save:async (id,d,value)=>{
+      if (!writable() || accountKey(snapshot) !== account || !student(s.id)?.courseIds.includes(id) || !validDate(d))
+        throw Error('수강 정보와 수업일을 확인해 주세요.');
+      const old=recordFor(s.id,id,d);
+      const row=old ? {...old} : {
+        id:uid(), studentId:s.id, courseId:id, date:d, attendance:'unmarked',
+        homework:'unmarked', exam:'unmarked', examScore:'', feedback:'', feedbackSent:false,
+      };
+      if (value) row.assessment = value;
+      else delete row.assessment;
+      if (!value && !row.feedback && !row.priorFeedback?.length && !row.examScore &&
+          [row.attendance,row.homework,row.exam].every(v=>v==='unmarked')) await remove('records',row.id);
+      else await change('records',row);
+      if (route==='students' && chosenStudent===s.id && accountKey(snapshot)===account) {
+        chosenCourse=id;
+        recordDate=d;
+        changeStudentTab(studentTab);
+      }
+    },
+  });
+}
 async function updateRecord(sid, cid, field, value) {
   if (!needStorage()) {
     render();
@@ -1246,6 +1295,9 @@ document.addEventListener(
     const post = () => (shared ? sharedPosts : data().posts).find((p) => p.id === id);
     const book = () => books.find((row) => row.id === id);
     const actions = {
+      ...(route === 'schedule' && !isStaff() && !mail.isParent() && snapshot.mode !== 'none'
+        ? plannerNotes.actions(selectedDate,id) : {}),
+      'assess': () => editAssessment(cid,b.dataset.date),
       'parent-switch': () => showParentFields($('#parent-login').elements.phone.value, !useParentCode),
       'parent-clear': async () => {
         if (!confirm('이 기기에 등록한 학부모 연결을 모두 지울까요? 다음 로그인에는 연결 코드가 필요합니다.')) return;
@@ -1578,6 +1630,7 @@ store.subscribe((s) => {
   const switched = accountKey(s) !== accountKey(snapshot);
   const enter = s.status === 'ready' && snapshot.status === 'loading';
   if (switched) {
+    vault.reset();
     resetFloor();
     boardToken++;
     loginError = '';

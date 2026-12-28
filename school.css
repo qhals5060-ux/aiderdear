@@ -9,6 +9,19 @@
 .family-login .family-button-google {min-height:45px}
 nav a[hidden] {display:none!important}
 .topbar nav {grid-template-columns:repeat(5,minmax(0,1fr))}
+.topbar nav:has([data-route="vault"]:not([hidden])) {grid-template-columns:repeat(6,minmax(0,1fr))}
+.topbar nav .vault-long {display:block}
+.topbar nav .vault-short {display:none}
+@media (min-width:881px) {
+  .topbar nav:has([data-route="vault"]:not([hidden])) {flex-basis:560px;min-width:395px}
+}
+@media (max-width:990px) {
+  .topbar nav .vault-long {display:none}
+  .topbar nav .vault-short {display:block}
+}
+@media (max-width:360px) {
+  .topbar nav:has([data-route="vault"]:not([hidden])) {grid-template-columns:.85fr .85fr 1.2fr 1.15fr 1fr 1fr}
+}
 @media(min-width:881px) and (max-width:1110px) {
   .topbar {gap:26px}
   .topbar nav {gap:19px}

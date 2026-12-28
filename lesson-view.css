@@ -107,6 +107,50 @@ dialog.lesson-view[open] {
   font-size: 12px;
   margin-left: auto;
 }
+.lv-report {
+  margin-bottom: 12px;
+}
+.lv-report > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 9px 14px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+.lv-report > summary::-webkit-details-marker { display: none; }
+.lv-report > summary svg { width: 16px; height: 16px; }
+.lv-report[open] > summary { margin-bottom: 8px; }
+.lv-report[open] > summary svg { transform: rotate(90deg); }
+.lv-report .rp-toolbar > h2 { display: none; }
+.lesson-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 15px;
+  margin: 11px 0 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #526985;
+}
+.lesson-scores > div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+.lesson-scores dd {
+  color: var(--blue);
+  font-weight: 650;
+  margin: 0;
+}
+.lesson-scores dd span { font-weight: 500; }
 .lv-card {
   padding: 16px;
   background: #fff;

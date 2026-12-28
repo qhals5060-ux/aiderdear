@@ -1,6 +1,7 @@
 import { hasDevices, deviceLogin, rememberDevice, forgetDevice, clearDevices } from './family-device.js';
 import { borrowTitles as publicTitles, staffData, validateStaff, loanDelta, catalogSnapshot, catalogFields, changeCounts, replaceBooks } from './shared-data.js';
 import { lessonForStaff, publishLesson } from './staff-lessons.js';
+import { privateVault } from './vault-store.js';
 import { disablePush } from './push.js';
 import { demoData, starterSnapshot } from './academy-demo.js';
 import { entryProof, newGate } from './staff-key.js';
@@ -30,6 +31,7 @@ const FIREBASE_CONFIG = {
 const DB_NAME = 'munhae-sayu-academy-v1';
 const listeners = new Set();
 const demoFiles = new Map();
+const previewVault = new Map();
 let state = { data: createInitialData(), status: 'signed-out', user: null, error: '', mode: 'none' };
 let sdkPromise,
   firebase,
@@ -180,6 +182,7 @@ const familyDoc = (key) => firebase.doc(cloud, 'familyViews', key);
 const sessionDoc = (id) => firebase.doc(cloud, 'familySessions', id);
 function signedOut(error = '') {
   stopParent();
+  previewVault.clear();
   generation++;
   revision = 0;
   loaded = false;
@@ -751,7 +754,38 @@ function download(blob, filename) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+
+async function withVault(action, write = false) {
+  if (!loaded) throw Error('강사 로그인이 필요합니다.');
+  const token = generation;
+  const preview = previewOnly && ['demo', 'local'].includes(state.mode) ? previewVault : null;
+  const owner = preview ? null : cloudOwner();
+  const check = () => {
+    assertSession(token);
+    if (!preview && cloudOwner() !== owner) throw Error('강사 계정이 변경되었습니다.');
+  };
+  const run = async () => {
+    check();
+    const result = await action(privateVault({ firebase, cloud, owner, preview, check }), check);
+    check();
+    return result;
+  };
+  try {
+    return await (write ? serialize(run) : run());
+  } catch (error) {
+    throw Error(message(error));
+  }
+}
 export const store = {
+  listVault: () => withVault((vault) => vault.list()),
+  addVaultFile: (file) => withVault((vault) => vault.add(file), true),
+  removeVaultFile: (id) => withVault((vault) => vault.remove(id), true),
+  downloadVaultFile: (id) => withVault(async (vault, check) => {
+    const { blob, name } = await vault.download(id);
+    check();
+    download(blob, name);
+    return blob;
+  }),
   notificationContext,
   watchMessages,
   watchContacts,
@@ -797,6 +831,7 @@ export const store = {
       generation++;
       loaded = true;
       demoFiles.clear();
+      previewVault.clear();
       set({ mode: 'demo', status: 'ready', user: null, profile: null, data: demoData(), error: '' });
       return;
     }

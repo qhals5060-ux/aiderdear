@@ -1,4 +1,6 @@
 import { lessonGroups } from './lesson-groups.js';
+import { lessonScores, sharedReportRecord } from './lesson-view.js';
+import { reportView } from './report.js';
 export function familyViews({ esc, icon, btn, empty, prettyDate }) {
   const logo = () =>
     '<img class="family-logo" src="/munsayu.avif" alt="문해와 사유" width="800" height="172" fetchpriority="high">';
@@ -103,6 +105,7 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
     const tabs = {
       records: '학습 기록',
       feedback: '피드백 · 첨삭',
+      report: '리포트',
       loans: '도서',
     };
     const activeTab = tab === 'attachments' ? 'feedback' : Object.hasOwn(tabs, tab) ? tab : 'records';
@@ -124,7 +127,12 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
       .join('')}</div>`;
 
     let content;
-    if (activeTab === 'feedback') {
+    if (activeTab === 'report') {
+      content = reportView({
+        records: records.map((r) => sharedReportRecord(r)).filter(Boolean),
+        courses: courses.map(({ id, title }) => ({ id, title })),
+      });
+    } else if (activeTab === 'feedback') {
       const lessons = lessonGroups(records, items(profile.attachments))
         .map(({ date, files, feedback }) => ({
           date,
@@ -183,7 +191,7 @@ export function familyViews({ esc, icon, btn, empty, prettyDate }) {
                   )
                   .join(
                     '',
-                  )}${result !== null ? `<div><dt>점수</dt><dd>${esc(result)}</dd></div>` : ''}</dl></article>`;
+                  )}${result !== null ? `<div><dt>점수</dt><dd>${esc(result)}</dd></div>` : ''}</dl>${lessonScores(r.assessment)}</article>`;
               })
               .join('')}</div>`
           : blank('학습 기록이 없습니다.'),

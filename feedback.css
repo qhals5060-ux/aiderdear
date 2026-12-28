@@ -133,6 +133,13 @@
   min-height: 40px;
   padding-block: 8px;
 }
+.feedback-dialog .feedback-report-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
 .feedback-dialog .feedback-warning {
   color: #a54142;
   font-size: 12px;

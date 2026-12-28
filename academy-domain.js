@@ -1,3 +1,5 @@
+import { validateAssessment } from './assessments.js';
+
 // Pure validation shared by storage and the browser UI. No paid services.
 export const MAX_FILE_SIZE = 5 * 1024 * 1024;
 export const MAX_ATTACHMENT_BYTES = 80 * 1024 * 1024;
@@ -194,6 +196,7 @@ export function validateData(input) {
     option(row.homework, ['unmarked', 'done', 'missing'], '과제');
     option(row.exam, ['unmarked', 'done', 'missing'], '시험');
     text(String(row.examScore ?? ''), '시험 점수', 100);
+    if (row.assessment !== undefined) validateAssessment(row.assessment);
     if (row.priorFeedback !== undefined && !Array.isArray(row.priorFeedback))
       fail('이전 피드백을 확인해 주세요.');
     for (const m of [row, ...(row.priorFeedback || [])]) {
@@ -216,6 +219,8 @@ export function validateData(input) {
     if (row.returnedAt && row.returnedAt < row.borrowedAt) fail('반납일은 대여일보다 빠를 수 없습니다.');
   }
   for (const row of data.events) {
+    if (row.kind === 'todo' && typeof row.done !== 'boolean') fail('할 일의 완료 여부를 확인해 주세요.');
+    if (row.kind === 'memo' && !row.notes?.trim()) fail('메모 내용을 입력해 주세요.');
     text(row.title, '일정 제목', 300, true);
     date(row.date, '일정 날짜', true);
     times(row);

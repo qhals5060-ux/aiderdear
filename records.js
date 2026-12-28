@@ -1,4 +1,5 @@
 import { lessonGroups } from './lesson-groups.js';
+import { reportView, quizResult } from './report.js';
 import { feedbackItems } from './academy-domain.js';
 import { exampleStudent, starterBlock, starterRemoval, unusedExampleCourse } from './academy-demo.js';
 
@@ -95,7 +96,7 @@ export function makeRecords(ctx) {
       .sort((a, b) => b.date.localeCompare(a.date));
     const parent = [s.parentName, s.parentPhone].filter(Boolean).map(esc).join(' · ');
     if (studentTab === 'attachments') studentTab = 'feedback';
-    const tabs = { learning: '학습', feedback: '피드백 · 첨삭', loans: '도서' };
+    const tabs = { learning: '학습', report: '리포트', feedback: '피드백 · 첨삭', loans: '도서' };
     const titleMeta = s.grade ? `<span class="student-grade">${esc(s.grade)}</span>` : '';
     const example = exampleStudent(s);
     const blocked = example && starterBlock(data(), s);
@@ -133,11 +134,24 @@ export function makeRecords(ctx) {
     const records = rows || data().records.filter((r)=>r.studentId === s.id).sort((a,b)=>b.date.localeCompare(a.date));
     if (studentTab === 'feedback' || studentTab === 'attachments') return lessonView(s, cid, records, recordDate);
     if (studentTab === 'loans') return loanView(s);
+    if (studentTab === 'report') return reportView({
+      records, courses:s.courseIds.map(course).filter(Boolean), teacher:true, courseId:cid, date:recordDate,
+    });
     return learningView(s, cid, recordDate, records);
   }
 
   function learningView(s, cid, recordDate, records) {
     const r = recordFor(s.id, cid, recordDate) || {};
+    const evaluation = r.assessment;
+    const assessmentRow = cid ? `<div class="rp-learn">
+      <strong>어휘 · 작문</strong>
+      <span>${evaluation ? [
+        evaluation.vocabulary ? '어휘 '+quizResult(evaluation.vocabulary) : '',
+        evaluation.writing ? '작문 평균 '+(evaluation.writing.reduce((t,n)=>t+n,0)/5).toFixed(1)+'/5' : '',
+        evaluation.shared?'공개':'비공개',
+      ].filter(Boolean).join('　'):'평가 전'}</span>
+      ${btn(evaluation?'평가 수정':'평가 입력','assess','secondary small',`data-course="${esc(cid)}" data-date="${esc(recordDate)}"`)}
+      ${btn('리포트 보기','student-tab','ghost small','data-id="report"')}</div>` : '';
     const courseFilter = `<label class="inline-field"><span class="sr-only">강좌</span><select id="record-course" aria-label="학습 기록 강좌">${s.courseIds.map((id) => `<option value="${esc(id)}" ${id === cid ? 'selected' : ''}>${esc(course(id)?.title || '강좌')}</option>`).join('')}</select></label>`;
     const selectors = [
       ['출석', 'attendance', r.attendance || 'unmarked', attendanceLabels],
@@ -151,6 +165,7 @@ export function makeRecords(ctx) {
       .join('');
     return (
       `<section class="panel"><div class="panel-header"><h2>학습 체크</h2><div class="record-filters">${courseFilter}${dateInput(recordDate)}</div></div><div class="panel-body">${cid ? `<div class="check-grid">${selectors}<label class="check-card"><span>시험 점수 · 메모</span><input type="text" maxlength="100" data-score-student="${esc(s.id)}" data-score-course="${esc(cid)}" value="${esc(r.examScore || '')}" placeholder="예: 85 / 100" aria-label="시험 점수"></label></div>` : empty('학생 편집에서 수강 강좌를 선택해 주세요.')}</div></section>` +
+      assessmentRow +
       `<section class="panel record-history"><div class="panel-header"><h2>최근 기록 ${count(Math.min(records.length, 40), '건')}</h2></div>${
         records.length
           ? `<div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">수업일</th><th scope="col">강좌</th><th scope="col">출석</th><th scope="col">과제</th><th scope="col">시험</th><th scope="col">점수</th><th scope="col">수업 기록</th></tr></thead><tbody>${records

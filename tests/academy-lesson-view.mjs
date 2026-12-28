@@ -237,3 +237,28 @@ test('file-only delivery remains available without disclosing other dates', (t) 
   s.update([row()]);
   assert.doesNotMatch(s.html, /샘플.png|새 피드백/);
 });
+
+test('staff report uses only latest shared scores for the chosen teacher/student across lesson dates', (t) => {
+  const s = setup(t);
+  s.open();
+  const scored = (patch, shared = true) => {
+    const snapshot = row(patch);
+    snapshot.records[0].assessment = { shared, vocabulary: { correct: 7, total: 10 }, writing: [1, 2, 3, 4, 5] };
+    return snapshot;
+  };
+  const now = row();
+  const previous = scored({ id: 'previous', lessonDate: '2026-12-19' });
+  const otherTeacher = scored({ id: 'other-owner', ownerId: 'owner-z', lessonDate: '2026-12-12' });
+  const otherChild = scored({ id: 'another-child', studentId: 'other-student', lessonDate: '2026-12-05' });
+  const hidden = scored({ id: 'hidden', lessonDate: '2026-11-28' }, false);
+  const rest = [now, otherTeacher, otherChild, hidden];
+  s.update(rest);
+  assert.doesNotMatch(s.html, /lv-report|lesson-scores/);
+  s.update([previous, ...rest]);
+  assert.match(s.html, /lv-report/);
+  assert.doesNotMatch(s.html, /class="lesson-scores"/);
+  s.choose('date', previous.lessonDate);
+  assert.match(s.html, /class="lesson-scores".*70%.*7\/10.*주제 이해.*1점.*맞춤법.*5점/s);
+  s.update([previous, ...rest, row({ id: 'resent', lessonDate: previous.lessonDate, createdAt: '2026-12-20T00:00:00Z' })]);
+  assert.doesNotMatch(s.html, /lv-report|lesson-scores/);
+});

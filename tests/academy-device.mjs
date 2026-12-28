@@ -62,11 +62,12 @@ test('parents can use a remembered number or opt to enter a fresh code',()=>{
 });
 test('parent tabs and deep links never render the teaching files',()=>{
   const ui=familyViews({icon:()=>'',esc:String,btn:()=>''});
-  for (const tab of ['library','feedback','loans','records','attachments']) {
+  for (const tab of ['library','vault','feedback','report','loans','records','attachments']) {
     const html=ui.portal({tab,books:[{name:'private.pdf'}],profile:{studentName:'학생',loans:[],records:[]}});
-    assert.equal((html.match(/role="tab"/g)||[]).length,3);
+    assert.equal((html.match(/role="tab"/g)||[]).length,4);
     assert.match(html,/피드백 · 첨삭/);
-    assert.doesNotMatch(html,/교재|library|book-download|private.pdf/);
+    assert.match(html,/data-id="report"/);
+    assert.doesNotMatch(html,/교재|library|book-download|private\.pdf|파일 보관함|vault/);
   }
 });
 test('borrow projection publishes only current book titles, not counts, notes or locations',()=>{

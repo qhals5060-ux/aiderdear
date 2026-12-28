@@ -1,4 +1,6 @@
 import { validDate } from './academy-domain.js';
+import { sharedAssessment, writingLabels } from './assessments.js';
+import { reportView } from './report.js';
 
 const attendanceLabels = { present: '출석', absent: '결석', late: '지각', excused: '공결' };
 const taskLabels = { done: '완료', missing: '미완료' };
@@ -8,6 +10,30 @@ const hasId = (value) => typeof value === 'string' && value.length > 0;
 const compare = (a, b) => a.localeCompare(b, 'ko');
 const groupKey = (row) => JSON.stringify([row.ownerId, row.studentId]);
 const entries = (v) => (Array.isArray(v) ? v : []);
+
+// Both read-only views pass only published scores to the chart, never the rest
+// of the lesson (which can include feedback, exam notes and file metadata).
+export function sharedReportRecord(record, date = record?.date) {
+  const assessment = sharedAssessment(record?.assessment);
+  if (!assessment || !validDate(date) || !hasId(record.courseId)) return null;
+  return { date, courseId: record.courseId, assessment };
+}
+
+export function lessonScores(value) {
+  const assessment = sharedAssessment(value);
+  if (!assessment) return '';
+  const { vocabulary, writing } = assessment;
+  let quiz = '';
+  if (vocabulary) {
+    const { correct, total } = vocabulary;
+    const percent = Number((100 * correct / total).toFixed(1));
+    quiz = `<div><dt>어휘 정답률</dt><dd>${percent}% <span>(${correct}/${total})</span></dd></div>`;
+  }
+  const dimensions = writing
+    ? writingLabels.map((label, i) => `<div><dt>${label}</dt><dd>${writing[i]}점</dd></div>`).join('')
+    : '';
+  return `<dl class="lesson-scores" aria-label="수업별 평가">${quiz}${dimensions}</dl>`;
+}
 
 function scopeFor(data, studentId) {
   if (studentId === null) return { accept: () => true };
@@ -155,13 +181,35 @@ export function makeLessonView({ get, mode, esc, icon, toast, prettyDate, dateKe
       ? `<h4>피드백</h4><p class="lv-feedback">${esc(record.feedback)}</p>`
       : '';
     return `<article class="lv-card"><div class="lv-course"><h3>${esc(title)}</h3>${week}</div>
-      ${record ? checks(record) : ''}${feedback}${available.length ? '<h4>첨삭</h4>' + available.join('') : ''}</article>`;
+      ${record ? checks(record) + lessonScores(record.assessment) : ''}${feedback}${available.length ? '<h4>첨삭</h4>' + available.join('') : ''}</article>`;
+  }
+
+  function reportFor(dates, key, open) {
+    const records = [];
+    const titles = new Map();
+    // indexRows already resolves the newest snapshot for a course/day, including
+    // re-sends without a score. Names alone cannot identify a student.
+    for (const [date, groups] of dates) {
+      for (const { record, title } of groups.get(key)?.lessons || []) {
+        const entry = sharedReportRecord(record, date);
+        if (!entry) continue;
+        records.push(entry);
+        if (!titles.has(entry.courseId)) titles.set(entry.courseId, title);
+      }
+    }
+    if (!records.length) return '';
+    const courses = Array.from(titles, ([id, title]) => ({ id, title }));
+    return `<details class="lv-report"${open ? ' open' : ''}>
+      <summary>누적 학습 리포트${icon('next')}</summary>
+      ${reportView({ records, courses })}
+    </details>`;
   }
 
   function draw(preserve = false) {
     if (!staff()) return reset();
     if (!dialog) return;
     const scope = scopeFor(get(), target);
+    const openReport = preserve && dialog.querySelector('.lv-report')?.open ? identity : '';
     const top = preserve ? dialog.querySelector('.lv-scroll')?.scrollTop || 0 : 0;
     const focus = document.activeElement?.dataset?.lessonFilter;
     files = [];
@@ -215,7 +263,7 @@ export function makeLessonView({ get, mode, esc, icon, toast, prettyDate, dateKe
       ? `<div class="lv-person"><strong>${esc(current.row.studentName)}</strong>${esc(current.row.grade || '')}<small>${esc(teacherLabel(current.row.teacherName, current.row.teacherEmail))}</small></div>`
       : '';
     const body = current
-      ? info + current.lessons.map(lessonCard).join('')
+      ? info + reportFor(dates, current.key, openReport === current.key) + current.lessons.map(lessonCard).join('')
       : notice('학생을 선택하면 수업 기록이 표시됩니다.');
     dialog.innerHTML = head + filters + caution + `<div class="lv-scroll">${body}</div>`;
     const scroller = dialog.querySelector('.lv-scroll');
